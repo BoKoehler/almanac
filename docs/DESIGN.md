@@ -10,7 +10,7 @@ Dec 19, 2026 · @Lowell Keohler
 
 1. **Standalone.** No required dependencies besides Fabric Loader and Fabric API. No features that depend on other mods.
 2. **Fully optimized.** No lag spikes on season change, nothing ticking in unloaded chunks, and every heavy system budgeted and toggleable.
-3. **Works with the main Fabric optimization mods:** Sodium, Lithium, ScalableLux, C2ME, FerriteCore, ModernFix and Iris. Tested with them installed.
+3. **Works with the main Fabric optimization mods:** Sodium, Lithium, ScalableLux, C2ME, FerriteCore, ModernFix and Iris. Tested with whichever of them have a build for the target version. (As of Dec 2026, Sodium (beta), Lithium and Iris had 26.3 builds; no 26.3 build was found for C2ME, ScalableLux or FerriteCore, and ModernFix has stopped making Fabric builds. Recheck before each release.)
 4. **Vanilla-first art.** Reuse vanilla blocks, mobs, particles and sounds. New art is limited to what Claude can make: simple 16×16 pixel textures and plain JSON models. No custom creature models, animations or original sounds.
 5. **Fabric, Minecraft 26.3** to start (see *Build target*). Same version as the server it’ll run on.
 6. **Configurable from cozy to brutal.** Every system can be turned off, with presets from visuals-only to full hardcore survival.
@@ -37,6 +37,51 @@ That one choice is what makes it feel real. Late autumn in a valley can freeze w
 - **Seasonal elite mobs, festivals and villager life.** Each season has its own threat, its own celebration and its own economy.
 - **Vanilla-first art.** Built almost entirely from vanilla blocks, mobs, particles and sounds, so it needs only a handful of simple textures and no custom 3D models.
 - **Performance first.** Lazy catch-up for unloaded chunks, budgeted block changes, and tested alongside Sodium, Lithium, C2ME and the other main Fabric optimization mods.
+
+## Review decisions (Dec 2026)
+
+A technical review of this design found features that fight vanilla or cost too much as first written. The decisions below replace the older text, and the affected sections have been updated to match. Each item says what changes and why.
+
+**Weather and world**
+
+1. **Almanac is the authority on weather.** It rolls a daily schedule from the seed, the region and the year’s personality (which also gives forecasts), applies it to vanilla’s weather, and logs a few bytes per day of what actually happened, including `/weather` overrides and sleep. Chunk catch-up reads that log. *Why:* vanilla weather is random and can be overridden, so a purely recomputed history would disagree with what players saw.
+2. **Weather stays global per dimension until a late phase.** Regional fronts are optional and late: the rain where you stand can depend on your region (per-player rain level plus a server-side `isRainingAt` override), but storms visible on the horizon are out of scope. *Why:* vanilla has one weather state per dimension, and the client draws rain all around the player.
+3. **Rain vs snow needs a mixin on biome temperature.** Keep it very cheap (a precomputed offset per climate zone plus altitude), return the base climate during world generation (`WorldGenRegion`), and turn off vanilla’s own snow and ice placement while Almanac’s snow system is on. *Why:* that method is hot, runs on worldgen threads, and also drives vanilla snow and ice formation.
+4. **No real floods or river lowering by default.** Spring brings mud banks; drought brings dry grass, dry farmland and fire risk. Raising river water is a late, Hardcore-only option. *Why:* placing or removing water sources at scale washes away torches, crops and redstone, and rivers connected to the ocean refill as flowing water.
+5. **Powder snow only in a few drift spots, capped, and only in harsher presets.** Temperate snow stays at a few layers. *Why:* animals freeze in powder snow, so drifts everywhere would wipe out wildlife.
+6. **Snow builds up only on natural surfaces** listed in a tag (`#almanac:snow_accumulates_on`), and water freezing follows vanilla’s rule that block light of 10 or more stops it, so a torch protects a farm. *Why:* vanilla doesn’t record which blocks players placed.
+7. **Thin ice is Almanac’s own block** (`almanac:thin_ice`, 4 crack stages) whose model reuses vanilla frosted-ice textures. No mixin into frosted ice. *Why:* changing frosted ice would also change Frost Walker, and a separate block is the single place to swap in 26.4’s brittle ice.
+8. **Seasonal tints change at most about once a day.** No hourly morning-frost tint. *Why:* every tint change means re-meshing chunks.
+9. **Brand-new chunks get their starting snow at generation** through a world-generation feature that writes only to the chunk being generated (verify this is safe with C2ME). *Why:* catch-up through the budgeted queue falls behind when chunks load fast (elytra flight), so snow would pop in.
+10. **Day length comes from the overworld clock’s rate:** slower during summer days and faster at night, so the day stays 24,000 clock ticks while light and gameplay agree. Latitude effects in planet mode are visual-only and mild, and planet mode defaults to off. *Why:* shifting only the drawn sun makes zombies burn at what looks like dusk.
+
+**Farming and animals**
+
+11. **Crop growth scales vanilla’s random growth chance by temperature.** Over time this averages out like growing degree days, with no per-block state. Winter wheat and cold-spell seeds need planting dates and are deferred. *Why:* true degree-day sums need stored state for every crop block.
+12. **Migration shows through bird flocks, a capped spring baby boom near players, and scarce winter spawns**, not through land-animal spawn weights alone. *Why:* wild animals never despawn and passive spawning during play is rare, so reweighting spawns changes almost nothing visible.
+13. **Anything that would need leaves to tick (autumn apples, leaf litter) uses the near-player sampler.** *Why:* natural leaves don’t random tick, and making them tick is very expensive.
+14. **Climate-based animal variants use a registered temperature spawn-condition type** referenced from the variant JSONs.
+
+**Survival**
+
+15. **Cold uses vanilla’s frost overlay for the look, but Almanac’s own damage.** *Why:* vanilla appears to treat any single leather armor piece as full freeze immunity (verify in the source).
+16. **Spoilage: when stacks merge, the older date wins, and freshness is recalculated whenever a container is opened.** Spoilage stays opt-in and late. *Why:* items of different ages don’t stack, and a check done only when viewed can’t know where the item was stored in the meantime.
+17. **Heat sources come from a once-a-second scan of a small radius around each player**, skipping chunk sections whose palette has no heat blocks. Room detection uses a cache with a timeout. *Why:* no hook catches every block change (pistons, explosions, fire).
+
+**Other**
+
+18. **The calendar uses Almanac’s own day counter, never world time.** One day passes per overworld day rollover, and sleeping through the night counts as one day.
+19. **Iris shader values and Mod Menu integration are not planned** unless approved, since both mean optional dependencies.
+20. **Every player needs the mod installed.** Custom blocks and items mean vanilla clients can’t join.
+
+**Ideas adopted from the review** (verify each in the game source before building):
+
+- Register Almanac’s values (temperature, season progress, snow) as environment attributes if that registry is open to mods, so loot tables, timelines and datapacks can read them.
+- Add the year timeline to the overworld’s timeline tag instead of overriding the overworld dimension type (the `timelines` field accepts a tag).
+- Festivals set `villager_activity` to the meet activity, so villagers gather at the bell with no custom AI.
+- The Almanac item writes `written_book_content` on the server and opens the vanilla book, so it needs no custom screen.
+- Vanilla leaves (since 1.21.5) appear to drop particles tinted by foliage colour, so autumn colours may carry over to them for free.
+- Fabric client gametests can take screenshots for visual checks.
 
 ## How seasons work in real life
 
@@ -175,9 +220,9 @@ Every idea here is built from vanilla assets plus code. Items marked **(new art)
 ### Calendar and time
 
 - Year of 4 seasons × early/mid/late, with an optional 24-term mode and configurable length (default 24–32 days per season).
-- Day length changes with season and latitude. Long summer evenings, short winter days, and midnight sun and polar night near the poles.
+- Day length changes with season, by varying the overworld clock’s rate between day and night (the day stays 24,000 clock ticks). Long summer evenings and short winter days; midnight sun and polar night near the poles are visual-only.
 - **Climate zones decide the calendar.** Temperate gets four seasons; tropical gets wet/dry; monsoon biomes get a dramatic wet burst; deserts get a short rainy season; polar gets a long night.
-- **Planet mode (optional).** Latitude follows the Z axis, with an equator, tropics and poles, and flipped seasons in the south. Normal worlds use biome-based zones instead.
+- **Planet mode (optional, off by default).** Latitude follows the Z axis, with an equator, tropics and poles, and flipped seasons in the south. Day-length differences by latitude are visual-only. Normal worlds use biome-based zones instead.
 - Real-calendar sync option for servers.
 - Harvest moon in autumn: the vanilla moon drawn larger and warmer, with a crop bonus that night.
 
@@ -187,7 +232,7 @@ Every idea here is built from vanilla assets plus code. Items marked **(new art)
 - **Seasonal lag.** Coldest weeks fall in mid-to-late winter, hottest in mid-to-late summer. Coastal biomes lag more and swing less; deserts swing hard day to night.
 - **Microclimates.** Sky exposure, shelter from wind, canopy cover, nearby water, cave depth (caves stay a constant temperature), heat sources, and sun-facing slopes all shift the local number.
 - **Year personalities.** Each year rolls traits like *mild winter, brutal winter, wet spring, drought summer, late frost, early snow*. Hints show up ahead of time through villager folklore, animal behavior and the almanac.
-- **Regional weather fronts.** Storms move across the map instead of raining everywhere at once.
+- **Regional weather fronts (late, optional).** The rain where you stand depends on your region instead of raining everywhere at once. See *Review decisions* #2.
 - **Wind** with direction and strength, affecting particles, fire spread and snow drifts.
 
 ### Weather and events
@@ -201,25 +246,25 @@ Every idea here is built from vanilla assets plus code. Items marked **(new art)
 
 ### Snow, ice and water
 
-- **Snow depth builds over the winter** using vanilla snow layers, then full snow blocks. Drifts deeper than that turn to powder snow you sink into and freeze in.
+- **Snow depth builds over the winter** using vanilla snow layers, on natural surfaces only. Full snow blocks only in polar and high-altitude zones. Powder snow you sink into appears only in a few capped drift spots, in harsher presets.
 - Leather boots let you walk on powder snow (a vanilla rule), so winter boots matter. Paths you walk often pack down a layer.
 - **Melt order makes sense.** Sun-facing slopes and areas near heat melt first; rain on snow melts it fast; shaded north sides keep snow into spring.
-- Meltwater raises rivers and causes spring floods; thawed ground turns to vanilla mud for a while.
-- **Ice thickens in stages.** Lakes freeze from the shore inward over days: frosted ice that cracks under you, then ice, then packed ice. Fall through the thin stuff.
+- Thawed ground and river banks turn to vanilla mud for a while. (Raising river water is a late, Hardcore-only option.)
+- **Ice thickens in stages.** Lakes freeze from the shore inward over days: Almanac’s thin-ice block (vanilla frosted-ice textures) that cracks under you, then ice, then packed ice. Fall through the thin stuff. Inland water only, near players.
 - Ice fishing through holes with the vanilla rod.
 - **Ice harvesting.** Mine ice in winter to stock an icehouse that keeps food cold into summer.
 - Icicles on overhangs that break and fall (dripstone shape, ice texture). Frozen waterfalls turn to ice.
 - Frozen ground can’t be tilled and digs slower in deep winter.
-- Droughts dry out farmland, swap grass for dry grass and lower rivers.
+- Droughts dry out farmland and swap grass for dry grass.
 - Cauldrons left outside fill with rain and snow (vanilla) and freeze solid in winter.
 
 ### Plants and farming
 
-- **Crops grow by heat, not by season label.** Each crop has a temperature range, frost tolerance and water need. Growth adds up by “growing degree days,” so a warm spring speeds everything up.
+- **Crops grow by heat, not by season label.** Each crop has a temperature range, frost tolerance and water need. Each random growth tick succeeds with a chance set by temperature, which averages out like “growing degree days” with no per-block state, so a warm spring speeds everything up.
 - **Frost nights damage crops.** Protect them with a roof, glass, a heat source nearby, or a heated greenhouse.
-- **Winter wheat.** Wheat planted in autumn overwinters and gives a bigger spring harvest. Same item, just a planting-season bonus.
-- **Some seeds need a cold spell.** Saplings and flowers planted in autumn sprout in spring, so winter has a job.
-- Sweet berries and glow berries fruit only in season. Oak leaves drop apples in autumn.
+- **Winter wheat (later; needs planting dates).** Wheat planted in autumn overwinters and gives a bigger spring harvest. Same item, just a planting-season bonus.
+- **Some seeds need a cold spell (later; needs planting dates).** Saplings and flowers planted in autumn sprout in spring, so winter has a job.
+- Sweet berries and glow berries fruit only in season. Oak trees near players drop apples in autumn (through the near-player sampler, since natural leaves don’t tick).
 - **Deciduous trees turn** gold, red and brown through autumn, then drop vanilla leaf litter you can rake and compost.
 - Seasonal forage with vanilla items: wildflower and petal blooms in spring, wild melons and berries in summer, mushroom flushes after autumn rain, wild pumpkins in fall.
 - Beekeeping: bees stay in the hive in the cold and only make honey while flowers bloom.
@@ -228,9 +273,9 @@ Every idea here is built from vanilla assets plus code. Items marked **(new art)
 ### Animals and ecology (vanilla mobs)
 
 - **Breeding seasons.** Farm animals breed best in spring; babies appear in the wild then too.
-- **Climate variants.** Cold and warm cow, pig and chicken variants spawn based on the current temperature, not just the biome.
+- **Climate variants.** Cold and warm cow, pig and chicken variants spawn based on the current temperature, not just the biome, through a temperature spawn-condition type used in the variant JSONs.
 - Sheep sheared in winter give extra wool.
-- **Migration.** Wild animal spawns drift toward warmer biomes in winter; bird flocks pass overhead in autumn and spring **(new art)**.
+- **Migration.** Bird flocks pass overhead in autumn and spring **(new art)**; a capped spring baby boom spawns near players; new wild spawns are scarce in winter. (Wild animals never despawn, so reweighting land-animal spawns alone would barely show.)
 - **Salmon runs.** Big vanilla salmon crowd rivers in autumn.
 - **Dormancy.** Foxes curl up and sleep in dens, bats roost in caves, bees stay home, armadillos curl up in cold snaps, frogs and turtles stop spawning. Wake times follow snowmelt.
 - Fireflies thicken on summer nights; mosquito swarms (tiny particles) bite in summer swamps.
@@ -252,7 +297,7 @@ Every idea here is built from vanilla assets plus code. Items marked **(new art)
 ### Player survival (optional layer)
 
 - **Feels-like temperature** from air temp, wind chill, wetness, sun and shelter. Being soaked in a cold wind is dangerous; shade and water cool you in a heat wave.
-- Cold uses the vanilla freezing effect and frosty screen edges. Heat gets a warm vignette drawn in code, extra hunger drain and slower mining.
+- Cold shows the vanilla frosty screen edges, but damage comes from Almanac’s own logic (vanilla appears to treat any leather armor piece as full freeze immunity). Heat gets a warm vignette drawn in code, extra hunger drain and slower mining.
 - **Armor has insulation.** Leather is the warmest (and dyeable for a winter look). Metal armor gets cold in winter and hot in summer, so you think about what you wear.
 - Warmth from campfires, fireplaces, torches, lanterns and hot food like stews; cooling from melons, water and shaded rooms.
 - Breath clouds when it’s cold (vanilla white particles).
@@ -260,7 +305,7 @@ Every idea here is built from vanilla assets plus code. Items marked **(new art)
 
 ### Food and storage
 
-- **Spoilage (optional).** Food shows a freshness bar and tooltip, decays faster when warm and slower when cold, and turns into rotten flesh when it’s gone.
+- **Spoilage (optional, late).** Food shows a freshness bar and tooltip, decays faster when warm and slower when cold, and turns into rotten flesh when it’s gone. When stacks merge, the older date wins; freshness is recalculated whenever a container is opened.
 - **Room detection:** a sealed, mostly stone room underground becomes a root cellar; an insulated room packed with ice becomes an icehouse.
 - Preserving with vanilla tools: food cooked in a smoker keeps longer; honey bottles never spoil.
 - **“Hungry gap”** in late winter: wild food at its lowest right when stores run thin.
@@ -289,7 +334,7 @@ Every idea here is built from vanilla assets plus code. Items marked **(new art)
 ### Visuals and audio
 
 - Smooth colour blending per biome **and per tree type**: birch goes gold, oak goes russet, dark oak goes deep red, spruce stays green.
-- Morning frost as a pale tint on grass; leaves pale under fresh snow; leaf litter piling up under trees.
+- Frost as a pale tint on grass during cold spells and leaves paling under fresh snow (tints change at most about once a day, since each change re-meshes chunks); leaf litter piling up under trees.
 - Sky changes drawn in code: aurora, the harvest moon, sharper winter stars, hazy summer horizons, rainbows.
 - Soundscapes from vanilla sounds: frog choruses in spring, bees and firefly bushes in summer, dry grass rustle in drought, wolf howls and cracking ice in winter.
 - A season-change title on screen with a vanilla bell chime.
@@ -338,13 +383,17 @@ New ideas that fit the same rules (vanilla assets, code only). Good candidates f
 
 The trick that makes all of this affordable: **weather is a pure function of (world seed, region, day).** Any chunk can work out what happened while nobody was there, so nothing needs to tick when unloaded.
 
-*Diagram: Every system reads one climate engine (climate engine · 6 inputs, 4 values, 6 consumers)*
+**How the climate engine fits together** (the original diagram didn’t survive export):
+
+- **6 inputs:** biome base climate, the lagged seasonal curve, climate zone and latitude, altitude, time of day, and weather plus microclimate.
+- **4 values:** temperature, moisture, wind and daylight.
+- **6 consumers:** snow and ice, crops and plants, animals and mobs, the player’s body, villagers, and visuals.
 
 The six inputs combine into four live numbers, and every gameplay system reads those numbers instead of checking the season’s name.
 
 ### Server performance
 
-- **Deterministic weather history.** Each region’s daily weather is rolled from the seed and the year’s personality. A chunk that loads after 40 days away replays those 40 days in one quick calculation: snow depth = snowfall minus melt, crop growth = heat added up, ice thickness, and so on. Nothing ticks while unloaded, and no chunk is ever stuck in the wrong season.
+- **Deterministic weather history.** Each region’s daily weather is rolled from the seed and the year’s personality. Almanac applies that schedule to vanilla’s weather and logs what actually happened each day (including `/weather` overrides and sleep), so catch-up matches what players saw. A chunk that loads after 40 days away replays those 40 days in one quick calculation: snow depth = snowfall minus melt, crop growth = heat added up, ice thickness, and so on. Nothing ticks while unloaded, and no chunk is ever stuck in the wrong season.
 - **Tiny per-chunk state.** Each chunk stores a last-updated timestamp and a few numbers (snow depth, ice stage) using Fabric’s data attachments. No big extra save data.
 - **Cache climate coarsely, refine locally.** One climate value per chunk column. Block-level microclimate is only worked out where something cares: a crop, a player, a Weather Station.
 - **Budgeted block changes.** Snow, ice, mud and leaf-litter changes go through a queue with a configurable per-tick cap near players, so a season change never causes a lag spike.
@@ -397,7 +446,7 @@ These are the things most likely to break, lag or simply not work, with the plan
 | Problem | Why it happens | Workaround |
 | --- | --- | --- |
 | `/time set` or sleeping resets or skips seasons | Some seasons mods tie the season to world time, so `/time set 0` jumps back to spring | Keep Almanac’s own day counter on the `almanac:year` clock, saved with the world; advance it once per day rollover; give it its own commands |
-| Changing day length breaks things | Daylight farms, villager schedules, phantoms and time markers expect a 24,000-tick day | Never change the day’s tick length. Shift the sun angle and sky light visually through attributes, and optionally vary the overworld clock’s rate between day and night |
+| Changing day length breaks things | Daylight farms, villager schedules, phantoms and time markers expect a 24,000-tick day | Never change the day’s tick length. Vary the overworld clock’s rate between day and night, so light and gameplay stay in agreement; don’t shift only the drawn sun |
 | Day length by latitude can’t be per-player | The overworld clock is global | In planet mode, change only what each player sees (sun angle, light colour) by position; keep the real clock global |
 | Season desync on join | A client connects mid-season with no state | Sync calendar and year traits on join and on change (data attachments sync this) |
 
@@ -406,12 +455,13 @@ These are the things most likely to break, lag or simply not work, with the plan
 | Problem | Why it happens | Workaround |
 | --- | --- | --- |
 | Rain shows on the client but snow forms on the server, or the reverse | Vanilla picks rain vs snow from biome temperature on each side | One shared, deterministic temperature function on client and server, fed the same synced state |
-| Snow buries builds, crops, rails, redstone and torches | Layers pile up anywhere | Respect the `#cannot_support_snow_layer` tag; skip columns with crops, rails, redstone or player-placed blocks nearby; cap depth (config) |
+| Vanilla starts placing its own snow and ice | The biome-temperature mixin that turns rain to snow also drives vanilla snow and ice formation | Turn off vanilla’s precipitation snow and ice placement while Almanac’s snow system is on; return the base climate inside `WorldGenRegion` |
+| Snow buries builds, crops, rails, redstone and torches | Layers pile up anywhere | Build up snow only on natural surfaces listed in an `#almanac:snow_accumulates_on` tag; respect vanilla’s snow-layer survival tags (likely `#minecraft:snow_layer_cannot_survive_on`; check the exact name); cap depth (config). Vanilla doesn’t record player-placed blocks, so the allow-list replaces that check |
 | Melting removes snow that players placed | The game can’t tell mod snow from player snow | Store a tiny per-column counter of mod-placed layers in chunk data; only melt that many |
-| Frosted ice melts by itself | Vanilla melts frosted ice in light | Small mixin: frosted ice checks the climate before melting |
-| Freezing ruins farms and boats | Water sources freeze inside bases and fish farms | Freeze only still water with open sky, away from heat sources and covered areas; never freeze water players placed recently |
-| Floods destroy terrain permanently | Placing water sources is hard to undo | Floods only raise existing river water by one block, tracked per chunk and removed in summer; off by default in Cozy |
-| Catch-up lag when a chunk loads after a long time | Weeks of snow and melt arrive at once | Apply catch-up through the budgeted queue over the next few seconds; compute it in one calculation, never tick by tick |
+| Frosted ice melts by itself | Vanilla melts frosted ice in light | Don’t use vanilla frosted ice: use Almanac’s own `thin_ice` block with the vanilla frosted-ice textures, so Frost Walker is unchanged and 26.4’s brittle ice can be swapped in at one place |
+| Freezing ruins farms and boats | Water sources freeze inside bases and fish farms | Freeze only still water with open sky, and follow vanilla’s rule that block light of 10 or more prevents freezing, so a torch protects a farm; the almanac explains this. (Vanilla doesn’t record recently placed water.) |
+| Floods destroy terrain permanently | Placing water sources is hard to undo | No water-raising floods by default: spring brings mud banks instead. Raising river water is a late, Hardcore-only option, tracked per chunk and removed in summer |
+| Catch-up lag when a chunk loads after a long time | Weeks of snow and melt arrive at once | Apply catch-up through the budgeted queue over the next few seconds; compute it in one calculation, never tick by tick. Brand-new chunks get their starting snow from a worldgen feature that writes only to the chunk being generated, so fast travel shows no pop-in |
 | Leaf litter fills the world | Litter is added every autumn | Cap litter per column; it decays in spring |
 
 ### Plants and animals
@@ -422,14 +472,15 @@ These are the things most likely to break, lag or simply not work, with the plan
 | Mob spawns can’t change during play | Biome spawn lists are fixed when the world loads | Keep spawn lists, and filter or reweight each spawn attempt at runtime based on the current climate |
 | Giant elite mobs get stuck | The scale attribute makes hitboxes and paths too big | Scale 1.5–2× at most; spawn only in open areas; despawn after a timeout |
 | Animal variants don’t change in old herds | Variants are picked once at spawn | Fine as is: only new spawns follow the current climate |
+| Migration is invisible | Wild animals never despawn, and passive spawning during play is rare | Show migration through bird flocks, a capped spring baby boom near players and scarce winter spawns |
 
 ### Survival and storage
 
 | Problem | Why it happens | Workaround |
 | --- | --- | --- |
-| Spoiled food won’t stack and lags inventories | Each item gets a different age, and ticking every container is expensive | Store a creation day rounded to buckets (so items stack) and compute freshness only when the item is viewed or used; never tick containers |
-| Room detection (cellars, greenhouses) is slow | Flood-filling rooms is expensive | Only check on demand, cap room size, cache the result, and recheck only when a block inside the room changes |
-| Body temperature is costly with many players | Searching nearby blocks for heat each tick | Update every second, and use a per-chunk cache of heat-source positions updated when blocks are placed or broken |
+| Spoiled food won’t stack and lags inventories | Each item gets a different age, and ticking every container is expensive | Store a creation day rounded to buckets (so items stack) and compute freshness only when the item is viewed or used; never tick containers. When stacks merge, the older date wins; recalculate a container’s contents when it’s opened |
+| Room detection (cellars, greenhouses) is slow | Flood-filling rooms is expensive | Only check on demand, cap room size, and cache the result with a timeout (no hook catches every block change) |
+| Body temperature is costly with many players | Searching nearby blocks for heat each tick | Update every second with a small-radius scan that skips chunk sections whose palette has no heat blocks (a place/break cache would miss pistons, explosions and fire) |
 
 ### Compatibility and performance
 
@@ -473,7 +524,7 @@ These are the things most likely to break, lag or simply not work, with the plan
 
 **Tooling for 26.3** ([Fabric blog](https://fabricmc.net/2026/09/15/263.html))
 
-- Loom 1.17, Gradle 9.6.0, Fabric Loader 0.19.5 or newer, latest Fabric API for 26.3.
+- At 26.3’s release Fabric recommended Loom 1.17 and Gradle 9.6.0. The project uses the latest stable versions that support 26.3: Loom 1.20.2, Gradle 9.9.4, Fabric Loader 0.20.1 and Fabric API 0.170.0+26.3 (Dec 2026). The exact versions live in `gradle.properties`.
 - Java 25 for Gradle; IntelliJ IDEA 2025.3 or newer if using IntelliJ ([Fabric blog](https://fabricmc.net/2026/03/14/261.html)).
 
 **Rendering warning.** Since 26.2, players can switch the game to an experimental Vulkan backend, with OpenGL planned for removal later ([Fabric blog](https://fabricmc.net/2026/06/15/262.html)). The mod must never call OpenGL directly; all custom drawing (aurora, harvest moon, HUD) goes through Minecraft’s own rendering APIs and Fabric’s render events.
@@ -496,7 +547,21 @@ These are the things most likely to break, lag or simply not work, with the plan
 
 Build the engine first and release early: Phase 1 alone is a full-looking seasons mod, and every later phase plugs into the same engine.
 
-*Diagram: Five phases, each playable on its own (roadmap · 5 phases)*
+The original roadmap diagram didn’t survive export; these are the phases.
+
+**Phase 0 – Setup and verification.** Corrected docs, project skeleton, config skeleton, tick-time logger, test setup, and `docs/API_NOTES.md` with verified 26.3 APIs.
+
+**Phase 1 – Seasons you can see (first release).** Calendar with its own day counter; climate core with year personalities; biome auto-classification; debug tools; Almanac as the weather authority, with rain or snow by climate; the year timeline for sky, fog and sound; day length through the clock rate; seasonal colours; config screen and presets.
+
+**Phase 2 – The world reacts.** Budgeted block-change queue and chunk catch-up; snow build-up and melt; the thin-ice block; leaf litter and dry grass; crops by temperature with frost damage; simple greenhouses; the Weather Station.
+
+**Phase 3 – Living world.** Climate-based spawns and animal variants; dormancy, bees and breeding season; seasonal hostile mobs and raid season; fishing tables and salmon runs; the Almanac item; advancements.
+
+**Phase 4 – Survival.** Body temperature, armor insulation and wet clothes; cellars and icehouses; spoilage. The Survival and Hardcore presets become meaningful here.
+
+**Phase 5 – Society and spectacle.** Villager schedules, outfits and prices; festivals; elite mobs; folklore hints; aurora and harvest moon; the year recap.
+
+**Later or cut:** regional weather fronts, planet mode, water-raising floods, Nether and End cycles, wind affecting projectiles, Iris integration, server season vote.
 
 Each phase ships as a working update, so players and testers can give feedback before the next layer goes on.
 
@@ -506,10 +571,7 @@ This section is written for Claude Code. Everything above is the design; this is
 
 ### Setup
 
-1. Export this doc as Markdown and save it in the repo as `docs/DESIGN.md`.
-2. Put the companion `CLAUDE.md` file (sent as almanac-claude-instructions.md; rename it) in the repo root. Claude Code reads it automatically every session.
-3. Generate the starting project with the official Fabric template generator for Minecraft 26.3, with split client and common sources.
-4. Open the folder in Claude Code and say: *“Read CLAUDE.md and docs/DESIGN.md, then start Task 1.”*
+Done in Dec 2026: this doc is `docs/DESIGN.md`, the companion `CLAUDE.md` is in the repo root, and the project skeleton (split client and common sources) is in place. To continue, open the folder in Claude Code and say: *“Read CLAUDE.md and docs/DESIGN.md, then start the next task.”*
 
 ### Rules
 
@@ -544,19 +606,31 @@ almanac/
   client/       colours, sky effects, particles, HUD, sounds
 ```
 
+### Phase 0 tasks: setup and verification
+
+1. **Docs.** Apply the review decisions to this doc and `CLAUDE.md`. *(Done.)*
+2. **Project skeleton.** Builds and loads on the client and a dedicated server, mod ID `almanac`, split client and common sources. *(Done: verified on a dedicated server; the client still needs a check on a PC.)*
+3. **Config skeleton.** JSON config file with a preset and per-feature overrides. Every later feature adds its toggle here. *(Done.)*
+4. **Tick-time logger.** Optional debug logging of average and worst server tick times, so every feature can be checked for spikes from the start. *(Done.)*
+5. **Test setup.** JUnit for the pure climate code *(done)*; GameTest setup for server logic *(to do, with the calendar task; Loom’s test runs need the Minecraft EULA accepted in `build.gradle`)*.
+6. **API notes.** Run `./gradlew genSources` and write `docs/API_NOTES.md`: verified 26.3 classes and methods for environment attributes, world clocks, timelines, data attachments, colour providers, render and HUD events, commands, biome temperature, weather and GameTest. Check it before reading the source, and add to it whenever something new is verified.
+
 ### Phase 1 tasks, in order
 
-1. **Project skeleton.** Template project builds, loads in the client and on a dedicated server, with an empty config and the `almanac` mod ID.
-2. **Calendar.** Turn world time into year, season, sub-season and day. Save it with the world, sync to clients, add `/almanac date`.
-3. **Climate core.** Pure-Java seasonal curve with lag, climate zones, latitude, altitude and day/night swing, with unit tests.
-4. **Biome profiles.** Auto-classify every biome (vanilla or modded) from temperature, downfall and tags into a climate zone; JSON overrides.
-5. **Debug tools.** `/almanac here` prints the full climate breakdown; extra lines on the F3 screen; a command to fast-forward days.
-6. **Day length.** Longer summer days and winter nights, by latitude.
-7. **Seasonal colours.** Grass, foliage per tree type, water and sky tint, with staggered chunk re-meshing.
-8. **Config and presets.** Config file, in-game config screen, Scenery/Cozy/Survival/Hardcore presets.
-9. **Performance check.** Run a fast-forwarded year on a dedicated server and log tick times. Then repeat with Sodium, Lithium, ScalableLux, C2ME, FerriteCore, ModernFix and Iris in a separate test setup (never as real dependencies) and fix any conflicts.
+1. **Calendar.** Almanac’s own day counter (one day per overworld day rollover; sleeping counts as one day; `/time set` doesn’t change the season) → year, season, sub-season and day. Save it with the world, sync to clients, add `/almanac date`.
+2. **Climate core.** Pure-Java seasonal curve with lag, climate zones, latitude, altitude, day/night swing and year personalities, with unit tests.
+3. **Biome profiles.** Auto-classify every biome (vanilla or modded) from temperature, downfall and tags into a climate zone; JSON overrides.
+4. **Debug tools.** `/almanac here` prints the full climate breakdown; extra lines on the F3 screen; a command to fast-forward days.
+5. **Weather authority.** A daily weather schedule from the climate engine applied to vanilla weather, a daily weather log, and rain vs snow by climate through the biome-temperature mixin (see *Review decisions* #1 and #3).
+6. **Year timeline.** The `almanac:year` world clock and one-year timelines for sky, fog, light and ambient sound.
+7. **Day length.** Longer summer days and winter nights through the overworld clock’s rate.
+8. **Seasonal colours.** Grass, foliage per tree type, water and sky tint, with staggered chunk re-meshing.
+9. **Config screen and presets.** In-game config screen built from vanilla widgets; Scenery/Cozy/Survival/Hardcore presets filled in.
+10. **Performance check.** Run a fast-forwarded year on a dedicated server and log tick times. Then repeat with whichever of Sodium, Lithium, ScalableLux, C2ME, FerriteCore, ModernFix and Iris have a build for the target version, in a separate test setup (never as real dependencies), and fix any conflicts.
 
 Phases 2–5 follow the roadmap above, one feature at a time.
+
+**Porting to 26.4:** reassess after Phase 1. If Sodium has a 26.4 build by then, port before Phase 2’s ice and cold work, so the mod doesn’t build icicles, thin ice and a freezing effect that 26.4 provides in vanilla.
 
 ### Definition of done for any feature
 
@@ -572,9 +646,12 @@ Phases 2–5 follow the roadmap above, one feature at a time.
 - [ ] Default season length (24, 28 or 32 days)?
 - [ ] Planet mode (latitude by Z coordinate) on or off by default?
 - [ ] Survival layer (body temperature, spoilage) on by default, or opt-in through the Survival preset?
-- [ ] When to port to 26.4: as soon as Sodium ships for it, or after Phase 1?
+- [x] When to port to 26.4: reassess after Phase 1 (see *Phase 1 tasks*).
 - [ ] License: open source (like MIT) or all rights reserved?
 - [ ] Publish on Modrinth, CurseForge, or both?
+- [ ] Should vanilla clients be able to join? (Currently no: custom blocks and items need the mod on both sides.)
+- [ ] Optional Mod Menu button (a compile-only soft integration), or config only through a command or keybind?
+- [ ] Java package name (currently `io.github.bokoehler.almanac`).
 
 ## Sources
 
