@@ -235,6 +235,55 @@ Every idea here is built from vanilla assets plus code. Items marked **(new art)
 - **Regional weather fronts (late, optional).** The rain where you stand depends on your region instead of raining everywhere at once. See *Review decisions* #2.
 - **Wind** with direction and strength, affecting particles, fire spread and snow drifts.
 
+#### How the climate core works (built in Phase 1, task 2)
+
+The math lives in `climate/`: pure Java, no Minecraft classes (a unit test enforces this), deterministic to the bit on every machine (`StrictMath`, SplitMix64 hashing, fixed sum order). Temperatures are in °C; times are fractions of the year (0 = first day of spring) and of the day (0 = sunrise, clock tick 0).
+
+```
+temperature = yearly mean + seasonal curve (with lag) + year character + time of day + altitude
+moisture    = yearly wetness x the zone's rainy-season pattern x year character
+daylight    = day length from the sunrise equation at the zone's typical latitude
+```
+
+- **The year's fixed points.** The solstices fall at the start of mid summer and mid winter. With a temperate lag of 0.08 of a year, the warmest weeks fall at the end of mid summer and the coldest in late winter. Early spring still has frosty nights.
+- **Day/night.** Coldest at clock tick 23,500 (just before sunrise), warmest at tick 9,000 (mid-afternoon). Clouds shrink the swing by up to 60%, and so do polar night and midnight sun.
+- **Altitude** matches vanilla exactly: 0.025 °C per block above y=80, the same as vanilla's 0.05 biome temperature per 40 blocks.
+- **Vanilla scale.** 0 °C is vanilla's snow threshold (0.15), and one unit of vanilla temperature is 20 °C, so plains (0.8) come out at a 13 °C yearly mean.
+- **Daily part vs hourly part.** `ClimateModel.dailyMean` changes once a day and can be cached per biome; time of day and altitude are cheap to add on top. This is what keeps the biome-temperature mixin cheap.
+- **Climate seed.** Year personalities and weather are rolled from a climate seed derived from the world seed. The world seed itself is never sent to clients, so clients can't use it to find structures.
+- **Not built yet:** microclimate (shelter, canopy, caves, heat sources, slopes) and wind. Wind comes with the weather authority (task 5).
+
+**Climate zones** (biome profiles pick one and can override any value):
+
+| Zone | Yearly swing (±°C) | Day/night range (°C) | Lag (year) | Day-length latitude | Rain and snow |
+| --- | --- | --- | --- | --- | --- |
+| Temperate | 13 | 9 | 0.080 | 45° | All year, a little wetter in autumn |
+| Boreal | 16 | 10 | 0.065 | 58° | Summer rain, dry snowy winters |
+| Polar | 15 | 6 | 0.070 | 72° (midnight sun, polar night) | Little, mostly late summer and autumn |
+| Arid | 9 | 18 | 0.050 | 28° | Two-thirds of the year's rain in a short spell around the end of winter |
+| Tropical | 2 | 9 | 0.060 | 10° | Wet season when the sun is high, dry season when it is low |
+| Monsoon | 4 | 8 | 0.070 | 20° | Long dry season, then a sudden very wet summer |
+| Highland | 10 | 13 | 0.060 | 40° | Heaviest in late spring and early summer |
+| Oceanic | 5 | 4 | 0.120 | 45° | Even, wetter in autumn and winter |
+
+Each zone's rain pattern averages exactly 1 over the year, so it moves rain between seasons without changing a biome's yearly total.
+
+**Year personalities.** Each year rolls its traits from the climate seed and the year number, so they are known in advance (for hints). Traits fade in and out over a quarter of their window; a winter trait reaches into the next year's early spring. Their temperature effect scales with the place's yearly swing (oceans and the tropics feel them much less). On top of the traits, every season of every year gets a small smooth wobble (±1.5 °C, ±15% wetness). `YearVariation` has a strength from 0 (every year identical) to 2; presets will set it.
+
+| Trait | Odds | When | Effect at full strength (temperate) |
+| --- | --- | --- | --- |
+| Mild winter | 25% (or brutal) | late autumn to early spring | +4.5 °C |
+| Brutal winter | 20% | late autumn to early spring | −5.5 °C, 10% wetter |
+| Wet spring | 25% | spring | 60% wetter |
+| Late frost | 15% | a few days in mid spring | −9 °C |
+| Drought summer | 15% (or hot, or cool) | summer | +2 °C, 65% drier |
+| Hot summer | 20% | summer | +3.5 °C, 15% drier |
+| Cool summer | 15% | summer | −3 °C, 20% wetter |
+| Warm autumn | 15% (or early snow) | early and mid autumn | +3.5 °C, 20% drier |
+| Early snow | 15% | a few days in late autumn | −9 °C, 20% wetter |
+
+On average a year has about 1.6 traits, and about one year in eight has none.
+
 ### Weather and events
 
 | Season | Events |
@@ -618,7 +667,7 @@ almanac/
 ### Phase 1 tasks, in order
 
 1. **Calendar.** Almanac’s own day counter (one day per overworld day rollover; sleeping counts as one day; `/time set` doesn’t change the season) → year, season, sub-season and day. Save it with the world, sync to clients, add `/almanac date`. *(Done: tested on a dedicated server. The date persists across restarts, the year rolls over, backward `/time set` is ignored, and a multi-day skip counts as one day. Covered by server GameTests and a client GameTest that checks the date reaches the client.)*
-2. **Climate core.** Pure-Java seasonal curve with lag, climate zones, latitude, altitude, day/night swing and year personalities, with unit tests.
+2. **Climate core.** Pure-Java seasonal curve with lag, climate zones, latitude, altitude, day/night swing and year personalities, with unit tests. *(Done: see “How the climate core works” under the climate engine. 42 unit tests. Nothing in the game reads it yet; biome profiles and the debug tools connect it.)*
 3. **Biome profiles.** Auto-classify every biome (vanilla or modded) from temperature, downfall and tags into a climate zone; JSON overrides.
 4. **Debug tools.** `/almanac here` prints the full climate breakdown; extra lines on the F3 screen; a command to fast-forward days.
 5. **Weather authority.** A daily weather schedule from the climate engine applied to vanilla weather, a daily weather log, and rain vs snow by climate through the biome-temperature mixin (see *Review decisions* #1 and #3).

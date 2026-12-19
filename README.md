@@ -4,7 +4,7 @@ A seasons mod for Minecraft 26.3 (Fabric). One climate engine works out temperat
 
 ## Status
 
-Phase 1, task 1 of 10. The mod keeps a seasonal calendar (`/almanac date`), but nothing in the world changes with the season yet. Next up: the climate engine.
+Phase 1, tasks 1–2 of 10. The mod keeps a seasonal calendar (`/almanac date`) and has its climate engine (the math for temperature, rain and daylight through the year), but nothing in the world changes with the season yet. Next up: biome profiles, which connect the climate engine to the game's biomes.
 
 ## Play-testing on your PC
 
