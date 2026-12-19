@@ -10,5 +10,16 @@
 	"commands.almanac.date.paused": "Seasons are paused: calendar.advance_seasons is off in config/almanac.json.",
 	"commands.almanac.date.day_too_large": "A season has %s days in this world.",
 	"commands.almanac.date.set": "The date is now %s",
-	"commands.almanac.date.add": "Moved the calendar forward %s days. The date is now %s"
+	"commands.almanac.date.add": "Moved the calendar forward %s days. The date is now %s",
+	"almanac.zone.temperate": "Temperate",
+	"almanac.zone.boreal": "Boreal",
+	"almanac.zone.polar": "Polar",
+	"almanac.zone.arid": "Arid",
+	"almanac.zone.tropical": "Tropical",
+	"almanac.zone.monsoon": "Monsoon",
+	"almanac.zone.highland": "Highland",
+	"almanac.zone.oceanic": "Oceanic",
+	"commands.almanac.biome": "%s: %s climate (%s). Yearly mean %s °C, seasons ±%s °C, day/night range %s °C, warmest weeks %s days after midsummer, latitude %s°, moisture %s",
+	"commands.almanac.biome.from_data": "from data files",
+	"commands.almanac.biome.automatic": "worked out from the biome's data and tags"
 }

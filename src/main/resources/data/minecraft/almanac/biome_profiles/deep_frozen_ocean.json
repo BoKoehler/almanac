@@ -1,0 +1,7 @@
+{
+  "zone": "polar",
+  "mean_temperature": -5.0,
+  "moisture": 0.5,
+  "seasonal_amplitude": 8.0,
+  "diurnal_range": 3.0
+}

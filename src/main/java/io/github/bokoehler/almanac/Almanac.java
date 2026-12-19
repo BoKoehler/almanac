@@ -5,6 +5,7 @@ import io.github.bokoehler.almanac.config.AlmanacConfig;
 import io.github.bokoehler.almanac.config.ConfigIO;
 import io.github.bokoehler.almanac.content.AlmanacCommands;
 import io.github.bokoehler.almanac.debug.TickTimeLogger;
+import io.github.bokoehler.almanac.world.BiomeClimates;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.resources.Identifier;
@@ -24,6 +25,7 @@ public final class Almanac implements ModInitializer {
 	public void onInitialize() {
 		reloadConfig();
 		AlmanacCalendar.register();
+		BiomeClimates.register();
 		AlmanacCommands.register();
 		TickTimeLogger.register();
 

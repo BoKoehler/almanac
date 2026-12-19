@@ -55,7 +55,25 @@ From `net.minecraft.world.level.biome.Biome`:
 - **The private `getTemperature(pos, seaLevel)` caches per position in a `ThreadLocal` map of 1,024 entries per biome that is never cleared.** A seasonal offset must be applied after this cache (for example by modifying the value inside `warmEnoughToRain` and `shouldMeltFrozenOceanIcebergSlightly`), or results go stale.
 - `getHeightAdjustedTemperature`: base temperature through the temperature modifier, then cooling above `seaLevel + 17` with noise.
 - Public: `getBaseTemperature()`, `hasPrecipitation()`, `getGrassColor(x, z)`, `getFoliageColor()`, `getDryFoliageColor()`, `getWaterColor()`.
-- **Downfall is not public:** `climateSettings` is private, and so is `ClimateSettings.downfall`. Biome classification (Phase 1 Task 3) needs an accessor mixin or a class tweaker.
+- **Downfall is not public:** `climateSettings` is private, and so is the `ClimateSettings` record. No mixin needed to read it: encode the biome with the public `Biome.NETWORK_CODEC` (climate settings, attributes and effects) through `registries.createSerializationContext(JsonOps.INSTANCE)` and read the `downfall` and `temperature_modifier` keys of the resulting JSON object (`world/BiomeFactsReader`). Fine for a once-per-reload table; far too slow for a hot path.
+- Vanilla's snow level is `seaLevel + 17`, which is y=80 in the overworld.
+
+## Biome tags
+
+- Vanilla `net.minecraft.tags.BiomeTags`: `IS_OCEAN`, `IS_DEEP_OCEAN`, `IS_BEACH`, `IS_RIVER`, `IS_MOUNTAIN`, `IS_BADLANDS`, `IS_HILL`, `IS_TAIGA`, `IS_JUNGLE`, `IS_FOREST`, `IS_SAVANNA`, `IS_OVERWORLD`, `IS_NETHER`, `IS_END`. `IS_OVERWORLD` holds all 56 vanilla overworld biomes.
+- Fabric conventional tags, `net.fabricmc.fabric.api.tag.convention.v2.ConventionalBiomeTags` (`c:` namespace): `IS_NETHER`, `IS_END`, `IS_CAVE`, `IS_UNDERGROUND`, `IS_OCEAN`, `IS_DEEP_OCEAN`, `IS_SHALLOW_OCEAN`, `IS_BEACH`, `IS_STONY_SHORES`, `IS_RIVER`, `IS_MUSHROOM`, `IS_MOUNTAIN`, `IS_MOUNTAIN_PEAK`, `IS_MOUNTAIN_SLOPE`, `IS_WINDSWEPT`, `IS_PLATEAU`, `IS_HILL`, `IS_JUNGLE`, `IS_SAVANNA`, `IS_DESERT`, `IS_BADLANDS`, `IS_SWAMP`, `IS_TAIGA`, `IS_SNOWY`, `IS_SNOWY_PLAINS`, `IS_ICY`, `IS_AQUATIC_ICY`, `IS_HOT`, `IS_COLD`, `IS_WET`, `IS_DRY`, `IS_TEMPERATE`. Mangrove swamp is not in `c:is_hot`.
+- `holder.is(tagKey)` reads the bound tags. Tags are bound by `SERVER_STARTING` (from the world stem) and again before `END_DATA_PACK_RELOAD` fires (see below).
+
+## Data reload listeners
+
+- Fabric `DataResourceLoader.get().registerReloadListener(Identifier id, Function<HolderLookup.Provider, PreparableReloadListener> factory)` (module `fabric-resource-loader-v1`). The factory runs on every reload.
+- Fabric `reloader.SimpleReloadListener<T>`: `prepare(SharedState)` runs off-thread, `apply(T, SharedState)` on the game thread. `SharedState.resourceManager()`.
+- **Fabric data store:** in `apply`, `state.get(DataResourceLoader.DATA_RESOURCE_STORE_KEY).put(key, value)` with a `DataResourceStore.Key<T>`. Read it later with `((DataResourceStore) server).getOrThrow(key)` (a mixin makes `MinecraftServer` implement it; there is no injected interface, so cast). The store belongs to the server's `ReloadableServerResources`, so a world-creation preview reload can't leak into a running server, unlike a static field.
+- Vanilla `SimpleJsonResourceReloadListener<T>(Codec<T>, FileToIdConverter)` only sees the top pack's file and logs "Couldn't parse data file" on errors. `FileToIdConverter.json(prefix)`: `listMatchingResources(manager)` (top file per id) and `listMatchingResourceStacks(manager)` (every pack's file per id, lowest pack first). `fileToId(file)` strips the prefix and extension. `Resource.sourcePackId()` names the pack.
+- Parse JSON like vanilla with `net.minecraft.util.StrictJsonParser.parse(reader)`.
+- **Reload order** (`MinecraftServer.reloadResources`): listeners apply → `this.resources` swapped → `updateComponentsAndStaticRegistryTags()` (tags rebound) → players get new tags. Fabric's `END_DATA_PACK_RELOAD` then runs on the server thread (`handleAsync(..., server)`), so tags and the data store are current inside it.
+- `pack.mcmeta` in 26.3: `{"pack": {"description": ..., "min_format": 121, "max_format": 121}}`. Data pack format 121, resource pack format 97.1 (from the client jar's `version.json`). `pack_format` and `supported_formats` are still read for old packs.
+- New folders in `world/datapacks` are enabled automatically at server start ("Found new data pack ..., loading it automatically").
 
 ## Weather
 
@@ -82,8 +100,14 @@ From `net.minecraft.world.level.biome.Biome`:
   - Permission: `.requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))`; `Commands.LEVEL_ALL` always passes.
   - Feedback: `source.sendSuccess(() -> component, broadcastToOps)`, `source.sendFailure(component)`.
   - `Component.translatableWithFallback(key, fallback, args...)` shows readable English on a dedicated server console, which has no language files.
-- **Networking:** `PayloadTypeRegistry.clientboundPlay()` / `serverboundPlay()` (and configuration variants), `.register(type, streamCodec)`.
-- **Codecs:** `ByteBufCodecs.VAR_INT`, `VAR_LONG`, `INT`, `LONG`, `BOOL`; `StreamCodec.composite(...)`.
+- **Networking:** `PayloadTypeRegistry.clientboundPlay()` (`RegistryFriendlyByteBuf`) / `serverboundPlay()`, and `clientboundConfiguration()` / `serverboundConfiguration()` (`FriendlyByteBuf`); `.register(type, StreamCodec<? super B, T>)`, so one `StreamCodec<ByteBuf, T>` serves both phases.
+  - Send while a player joins: `ServerConfigurationConnectionEvents.CONFIGURE.register((ServerConfigurationPacketListenerImpl listener, MinecraftServer server) -> ...)` with `ServerConfigurationNetworking.canSend(listener, TYPE)` / `send(listener, payload)`. Runs on a netty thread.
+  - Send in play: `ServerPlayNetworking.canSend(player, TYPE)` / `send(player, payload)`.
+  - Client: `ClientConfigurationNetworking.registerGlobalReceiver(TYPE, (payload, context) -> ...)` and `ClientPlayNetworking.registerGlobalReceiver(...)`. Connection events: `ClientConfigurationConnectionEvents` (`INIT`, `START`, `COMPLETE`, `READY`, `DISCONNECT`) and `ClientPlayConnectionEvents.DISCONNECT`.
+  - In singleplayer the payload object is handed over in memory, not encoded, so test codecs separately.
+- **Codecs:** `ByteBufCodecs.VAR_INT`, `VAR_LONG`, `INT`, `LONG`, `BOOL`, `DOUBLE`; `StreamCodec.composite(...)` (7 fields checked); `ByteBufCodecs.map(IntFunction<M>, keyCodec, valueCodec[, maxSize])`; `ByteBufCodecs.idMapper(IntFunction, ToIntFunction)`; `ResourceKey.streamCodec(registryKey)`; `codec.map(to, from)`.
+- **DFU codecs:** `optionalFieldOf` is strict: a present but invalid value fails the whole record (checked by `ProfileOverrideCodecTest`). `Codec.doubleRange(min, max)` errors name the value. `Codec.STRING.comapFlatMap(parse, toString)` for enums with a custom error.
+- **Command arguments:** `ResourceArgument.resource(buildContext, Registries.BIOME)` and `ResourceArgument.getResource(context, name, Registries.BIOME)` → `Holder.Reference<Biome>`. Biome at a command source: `source.getLevel().getBiome(BlockPos.containing(source.getPosition()))`.
 
 ## Client: colours, HUD, F3
 

@@ -4,7 +4,7 @@ A seasons mod for Minecraft 26.3 (Fabric). One climate engine works out temperat
 
 ## Status
 
-Phase 1, tasks 1–2 of 10. The mod keeps a seasonal calendar (`/almanac date`) and has its climate engine (the math for temperature, rain and daylight through the year), but nothing in the world changes with the season yet. Next up: biome profiles, which connect the climate engine to the game's biomes.
+Phase 1, tasks 1–3 of 10. The mod keeps a seasonal calendar (`/almanac date`), has its climate engine (the math for temperature, rain and daylight through the year), and gives every biome a climate (`/almanac biome`), but nothing in the world changes with the season yet. Next up: debug tools that show the live climate wherever you stand.
 
 ## Play-testing on your PC
 
@@ -56,8 +56,27 @@ On Windows, use `gradlew.bat runClient` instead of `./gradlew runClient`. The fi
 - `/almanac date`: shows the season, sub-season (early, mid, late), day and year.
 - `/almanac date set <spring|summer|autumn|winter> [day]` (operators): jumps to that season of the current year.
 - `/almanac date add <days>` (operators): moves the calendar forward.
+- `/almanac biome [biome]`: shows a biome's climate profile (zone, yearly mean, seasonal swing, day/night range, moisture); without a biome, the one you're standing in.
 
 One calendar day passes each time the overworld rolls over to a new day. Sleeping, or skipping time forward with `/time`, counts as one day. Setting the time backward never changes the date.
+
+## Biome climates for datapacks and mods
+
+Every biome has a climate profile. Almanac ships tuned profiles for all vanilla overworld biomes, and works one out automatically for any other biome from its temperature, rainfall and tags (vanilla and `c:` conventional tags). To set or change one, add `data/<namespace>/almanac/biome_profiles/<biome>.json` to a datapack or mod, for example `data/minecraft/almanac/biome_profiles/swamp.json`:
+
+```json
+{
+  "zone": "temperate",
+  "mean_temperature": 13.0,
+  "seasonal_amplitude": 13.0,
+  "diurnal_range": 6.0,
+  "seasonal_lag": 0.09,
+  "latitude": 45.0,
+  "moisture": 0.9
+}
+```
+
+Every field is optional, and a datapack's file only changes the fields it sets. Zones: `temperate`, `boreal`, `polar`, `arid`, `tropical`, `monsoon`, `highland`, `oceanic`. Mistakes are reported in the log and the broken file is ignored. `docs/DESIGN.md` → "Biome profiles" explains every field.
 
 ## Working on it with Claude Code
 

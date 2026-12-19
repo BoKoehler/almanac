@@ -10,9 +10,21 @@ import io.github.bokoehler.almanac.calendar.CalendarDate;
 import io.github.bokoehler.almanac.calendar.Season;
 import io.github.bokoehler.almanac.config.Feature;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import io.github.bokoehler.almanac.climate.ClimateProfile;
+import io.github.bokoehler.almanac.climate.ClimateZone;
+import io.github.bokoehler.almanac.world.BiomeClimateTable;
+import io.github.bokoehler.almanac.world.BiomeClimates;
+import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.arguments.ResourceArgument;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.level.biome.Biome;
+
+import java.util.Locale;
 
 /**
  * The {@code /almanac} command tree.
@@ -21,6 +33,7 @@ import net.minecraft.network.chat.Component;
  *   <li>{@code /almanac date}: today's date (anyone).</li>
  *   <li>{@code /almanac date set <season> [day]}: jump to a day of a season in the current year (operators).</li>
  *   <li>{@code /almanac date add <days>}: move the calendar forward (operators).</li>
+ *   <li>{@code /almanac biome [biome]}: the climate profile of a biome, or of the biome you're in (anyone).</li>
  * </ul>
  */
 public final class AlmanacCommands {
@@ -30,10 +43,10 @@ public final class AlmanacCommands {
 	}
 
 	public static void register() {
-		CommandRegistrationCallback.EVENT.register((dispatcher, buildContext, selection) -> register(dispatcher));
+		CommandRegistrationCallback.EVENT.register((dispatcher, buildContext, selection) -> register(dispatcher, buildContext));
 	}
 
-	private static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
+	private static void register(CommandDispatcher<CommandSourceStack> dispatcher, CommandBuildContext buildContext) {
 		LiteralArgumentBuilder<CommandSourceStack> set = Commands.literal("set")
 				.requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS));
 		for (Season season : Season.values()) {
@@ -50,7 +63,40 @@ public final class AlmanacCommands {
 						.then(Commands.literal("add")
 								.requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
 								.then(Commands.argument("days", IntegerArgumentType.integer(1, MAX_DAYS_TO_ADD))
-										.executes(context -> addDays(context, IntegerArgumentType.getInteger(context, "days")))))));
+										.executes(context -> addDays(context, IntegerArgumentType.getInteger(context, "days"))))))
+				.then(Commands.literal("biome")
+						.executes(context -> queryBiome(context,
+								context.getSource().getLevel().getBiome(BlockPos.containing(context.getSource().getPosition()))))
+						.then(Commands.argument("biome", ResourceArgument.resource(buildContext, Registries.BIOME))
+								.executes(context -> queryBiome(context, ResourceArgument.getResource(context, "biome", Registries.BIOME))))));
+	}
+
+	private static int queryBiome(CommandContext<CommandSourceStack> context, Holder<Biome> biome) {
+		CommandSourceStack source = context.getSource();
+		ClimateProfile profile = BiomeClimates.profile(source.getLevel(), biome);
+		BiomeClimateTable table = BiomeClimates.serverTable();
+		boolean fromData = table != null && biome.unwrapKey().map(table.fromData()::contains).orElse(false);
+		int daysPerYear = AlmanacCalendar.today(source.getServer()).daysPerSeason() * Season.values().length;
+		String name = biome.unwrapKey().map(key -> key.identifier().toString()).orElse("?");
+		Component zone = Component.translatableWithFallback("almanac.zone." + profile.zone().id(), englishName(profile.zone()));
+		Component origin = fromData
+				? Component.translatableWithFallback("commands.almanac.biome.from_data", "from data files")
+				: Component.translatableWithFallback("commands.almanac.biome.automatic", "worked out from the biome's data and tags");
+		source.sendSuccess(() -> Component.translatableWithFallback("commands.almanac.biome",
+				"%s: %s climate (%s). Yearly mean %s °C, seasons ±%s °C, day/night range %s °C, warmest weeks %s days after midsummer, latitude %s°, moisture %s",
+				name, zone, origin, number(profile.meanTemperature()), number(profile.seasonalAmplitude()),
+				number(profile.diurnalRange()), Math.round(profile.seasonalLag() * daysPerYear),
+				number(profile.latitude()), String.format(Locale.ROOT, "%.2f", profile.moisture())), false);
+		return 1;
+	}
+
+	private static String number(double value) {
+		return String.format(Locale.ROOT, "%.1f", value);
+	}
+
+	private static String englishName(ClimateZone zone) {
+		String id = zone.id();
+		return Character.toUpperCase(id.charAt(0)) + id.substring(1);
 	}
 
 	private static int queryDate(CommandContext<CommandSourceStack> context) {

@@ -55,7 +55,7 @@ Before building any system, read its rows in `docs/DESIGN.md` → "Risks and wor
   - never write to the world off the main thread
   - never call OpenGL directly, because the game can run on Vulkan. Draw through Minecraft's rendering APIs and Fabric render events.
 - Client-only code (colours, sky, particles, HUD, sounds) goes in the client source set. The mod must run on a dedicated server.
-- Settings for crops, biomes, animals, events and festivals live in JSON under `data/almanac/` so datapacks can override them. Validate with codecs, log a clear error and fall back to defaults on bad input.
+- Settings for crops, biomes, animals, events and festivals live in JSON under `data/<namespace>/almanac/<kind>/` (the file's namespace and path name the thing it describes, e.g. `data/minecraft/almanac/biome_profiles/plains.json`) so datapacks and other mods can override and extend them. Validate with codecs, log a clear error and fall back to defaults on bad input.
 - Use vanilla block transformers (not the removed Fabric tillable registries) and the fluid flow callback where relevant. Input is SDL-based in 26.3, so no GLFW key constants.
 
 ## Code layout

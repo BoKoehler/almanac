@@ -284,6 +284,20 @@ Each zone's rain pattern averages exactly 1 over the year, so it moves rain betw
 
 On average a year has about 1.6 traits, and about one year in eight has none.
 
+#### Biome profiles (built in Phase 1, task 3)
+
+Every biome gets one climate profile: a zone plus the yearly mean temperature, seasonal swing, day/night range, lag, day-length latitude and moisture. The server builds the table when it starts and again after `/reload` (about 15 ms for vanilla's 67 biomes), then sends an exact copy to each player while they join (about 5 KB), so client and server compute the same temperatures.
+
+- **Where profiles come from.** First the automatic classifier, then any JSON profile on top.
+- **JSON location.** `data/<namespace>/almanac/biome_profiles/<biome>.json`; the file's namespace and path name the biome. Almanac ships hand-tuned profiles for all 56 vanilla overworld biomes in `data/minecraft/almanac/biome_profiles/`. A mod or datapack adds `data/<their_mod>/almanac/biome_profiles/<their_biome>.json`. Profiles for biomes that aren't installed are ignored, so packs can ship them for optional mods.
+- **Format.** Every field is optional: `zone` (temperate, boreal, polar, arid, tropical, monsoon, highland, oceanic), `mean_temperature` (°C, −60 to 60), `seasonal_amplitude` (±°C, 0 to 40), `diurnal_range` (°C, 0 to 40), `seasonal_lag` (fraction of a year, 0 to 0.25), `latitude` (degrees), `moisture` (vanilla's downfall scale, 0 to 2). Naming a different zone brings that zone's swings, lag and latitude unless the file sets them too.
+- **Packs merge field by field**, unlike most vanilla data: a datapack's file overrides only the fields it sets, so `{"mean_temperature": 16}` for swamp keeps Almanac's swamp lag and day/night range. A broken file (bad JSON, unknown zone, value out of range) is logged with its pack name and ignored; the packs below it still apply.
+- **The classifier** reads a biome's base temperature, downfall, `has_precipitation`, frozen temperature modifier, and vanilla plus Fabric conventional (`c:`) biome tags. First match wins: Nether and End (no seasons) → caves (steady temperature) → oceans, beaches, rivers, mushroom islands (oceanic; frozen ones polar) → peaks, slopes, windswept and cold mountains (highland) → jungles and savannas (tropical) → deserts and badlands (arid) → taigas (boreal) → other snowy or icy biomes (polar, at or below 0 °C) → the rest by temperature and wetness. On vanilla's biomes it picks the same zone as the hand-tuned profile 54 times out of 56; the GameTest fails if that drifts. The two deliberate differences: bamboo jungle is monsoon, not tropical, and mangrove swamp is tropical (vanilla gives it a plain swamp's temperature).
+- **Rivers and beaches** have mild oceanic climates (frozen rivers and snowy beaches are polar), so a river through a jungle never freezes. See the risks table for how task 5 must handle a river through a snowy forest.
+- **Clients on a server without Almanac** classify biomes themselves from the synced biome data and tags; they can't see the server's datapack profiles.
+- **`/almanac biome [biome]`** prints a biome's profile and whether it came from data files or the classifier; without an argument, the biome you're standing in.
+- No config toggle: the table is the climate engine's input, costs nothing per tick, and is built once per (re)load.
+
 ### Weather and events
 
 | Season | Events |
@@ -512,6 +526,8 @@ These are the things most likely to break, lag or simply not work, with the plan
 | Floods destroy terrain permanently | Placing water sources is hard to undo | No water-raising floods by default: spring brings mud banks instead. Raising river water is a late, Hardcore-only option, tracked per chunk and removed in summer |
 | Catch-up lag when a chunk loads after a long time | Weeks of snow and melt arrive at once | Apply catch-up through the budgeted queue over the next few seconds; compute it in one calculation, never tick by tick. Brand-new chunks get their starting snow from a worldgen feature that writes only to the chunk being generated, so fast travel shows no pop-in |
 | Leaf litter fills the world | Litter is added every autumn | Cap litter per column; it decays in spring |
+| A river through a snowy forest stays liquid and gets rain while the banks get snow | Rivers and beaches are thin biomes with mild oceanic profiles; vanilla marks only some of them frozen or snowy | In task 5, give thin water biomes (river, beach, stony shore) the temperature of the nearest land biome when it is colder, found from biomes in already-loaded chunks and cached per chunk; worldgen keeps the base climate |
+| Deserts and savannas never rain even in their wet season | Vanilla sets `has_precipitation: false` on them, and the client checks it before drawing rain | Decide in task 5 whether Almanac's weather can rain there (it would need the precipitation check on both sides) or whether their wet season only greens the grass |
 
 ### Plants and animals
 
@@ -633,7 +649,7 @@ Done in Dec 2026: this doc is `docs/DESIGN.md`, the companion `CLAUDE.md` is in 
 - **Client/server split:** rendering, colours, HUD and sounds live in the client source set. The mod must run on a dedicated server.
 - **Art:** reuse vanilla textures, models and sounds by their resource IDs. Never copy vanilla asset files into the mod. The three new textures (Weather Station, Almanac, bird particle) are generated by a script in `tools/textures/` so they can be redrawn.
 - **Everything toggleable.** Each feature has a config switch and is covered by the presets.
-- **Data-driven.** Crop, biome, animal, event and festival settings live in JSON under `data/almanac/` so datapacks can override them.
+- **Data-driven.** Crop, biome, animal, event and festival settings live in JSON under `data/<namespace>/almanac/<kind>/` (for example `data/minecraft/almanac/biome_profiles/plains.json`) so datapacks and other mods can override and extend them.
 - **Work in small steps.** One task at a time, a git commit per task, and an entry in `CHANGELOG.md`.
 - **Vanilla systems first.** Sky, fog, light, ambient particles, ambient sounds and the gameplay rules in *Using the newest vanilla systems* go through environment attributes, timelines and an `almanac:year` world clock, not custom rendering or mixins.
 - **Check the risks table.** Before building any system, read its rows in *Risks and workarounds* and build the workaround in from the start.
@@ -668,7 +684,7 @@ almanac/
 
 1. **Calendar.** Almanac’s own day counter (one day per overworld day rollover; sleeping counts as one day; `/time set` doesn’t change the season) → year, season, sub-season and day. Save it with the world, sync to clients, add `/almanac date`. *(Done: tested on a dedicated server. The date persists across restarts, the year rolls over, backward `/time set` is ignored, and a multi-day skip counts as one day. Covered by server GameTests and a client GameTest that checks the date reaches the client.)*
 2. **Climate core.** Pure-Java seasonal curve with lag, climate zones, latitude, altitude, day/night swing and year personalities, with unit tests. *(Done: see “How the climate core works” under the climate engine. 42 unit tests. Nothing in the game reads it yet; biome profiles and the debug tools connect it.)*
-3. **Biome profiles.** Auto-classify every biome (vanilla or modded) from temperature, downfall and tags into a climate zone; JSON overrides.
+3. **Biome profiles.** Auto-classify every biome (vanilla or modded) from temperature, downfall and tags into a climate zone; JSON overrides. *(Done: see “Biome profiles” under the climate engine. Hand-tuned JSON for all 56 vanilla overworld biomes, datapack profiles merged field by field, the table synced to clients on join and after `/reload`, and `/almanac biome`. Covered by unit tests, server GameTests and the client GameTest; checked on a dedicated server with a test datapack containing good and broken files.)*
 4. **Debug tools.** `/almanac here` prints the full climate breakdown; extra lines on the F3 screen; a command to fast-forward days.
 5. **Weather authority.** A daily weather schedule from the climate engine applied to vanilla weather, a daily weather log, and rain vs snow by climate through the biome-temperature mixin (see *Review decisions* #1 and #3).
 6. **Year timeline.** The `almanac:year` world clock and one-year timelines for sky, fog, light and ambient sound.

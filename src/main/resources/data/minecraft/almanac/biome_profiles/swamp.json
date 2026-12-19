@@ -1,0 +1,7 @@
+{
+  "zone": "temperate",
+  "mean_temperature": 13.0,
+  "moisture": 0.9,
+  "seasonal_lag": 0.09,
+  "diurnal_range": 6.0
+}

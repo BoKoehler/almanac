@@ -7,6 +7,7 @@ import net.fabricmc.api.ClientModInitializer;
 public final class AlmanacClient implements ClientModInitializer {
 	@Override
 	public void onInitializeClient() {
+		ClientBiomeClimates.register();
 		Almanac.LOGGER.info("Almanac client initialized");
 	}
 }
