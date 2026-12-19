@@ -175,6 +175,13 @@ From `net.minecraft.world.level.biome.Biome`:
 - **Vanilla's Options screen:** header with the title and a row of the FOV slider and Online button; a two-column `GridLayout` of ten buttons (skin, sounds, video, controls, language, chat, resource packs, accessibility, telemetry, credits; padding 4, so rows are 24 apart); Done (200 wide) in the footer. `new OptionsScreen(lastScreen, options)`. It overrides `repositionElements()` to re-arrange its layout, so a resize keeps its widgets.
 - **Fabric screen events (`fabric-screen-api-v1` 5.2.8):** `ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) -> ...)` fires after `Screen.init(int, int)` and after `Screen.resize`. `Screens.getWidgets(screen)` is a live list: adding or removing updates the screen's renderables, children and narratables. Because the Options screen keeps its widgets on resize, remove a widget added earlier before adding it again. Read a button's text key with `widget.getMessage().getContents() instanceof TranslatableContents t ? t.getKey() : null`.
 
+## Mod Menu (verified in task 9 against Mod Menu 21.0.3 for 26.3)
+
+- Maven `https://maven.terraformersmc.com/releases/`, artifact `com.terraformersmc:modmenu:21.0.3` (Modrinth lists 21.0.0 to 21.0.3 for 26.3). Its jar needs Fabric Loader ≥ 0.19.2 and is `"environment": "client"`.
+- API: a class implementing `com.terraformersmc.modmenu.api.ModMenuApi`, named in the `modmenu` entrypoint of `fabric.mod.json`, overriding `ConfigScreenFactory<?> getModConfigScreenFactory()`; `ConfigScreenFactory<S extends Screen>` has `S create(Screen parent)`. Mod Menu reads the entrypoint with `getEntrypointContainers("modmenu", ModMenuApi.class)`, so without Mod Menu the class is never loaded.
+- Build: `clientCompileOnly` for the integration, plus `gametestImplementation` so the client GameTest runs with Mod Menu. There it can call `ModMenu.hasConfigScreen(modId)`, `ModMenu.getConfigScreen(modId, parent)` and `ModMenuApi.createModsScreen(parent)`.
+- With no `icon` in `fabric.mod.json`, Mod Menu logs "broken icon" and shows a question mark.
+
 ## GameTest
 
 Set up and verified Dec 2026 (Loom 1.20.2 `FabricApiTesting`, Fabric API `fabric-gametest-api-v1` 4.0.41 and `fabric-client-gametest-api-v1` 6.0.17).

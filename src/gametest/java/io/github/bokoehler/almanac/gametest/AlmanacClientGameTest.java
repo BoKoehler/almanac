@@ -1,6 +1,8 @@
 package io.github.bokoehler.almanac.gametest;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import com.terraformersmc.modmenu.ModMenu;
+import com.terraformersmc.modmenu.api.ModMenuApi;
 import io.github.bokoehler.almanac.Almanac;
 import io.github.bokoehler.almanac.calendar.AlmanacCalendar;
 import io.github.bokoehler.almanac.calendar.CalendarDate;
@@ -22,6 +24,7 @@ import io.github.bokoehler.almanac.world.WorldClimate;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.AbstractButton;
 import net.minecraft.client.gui.components.AbstractWidget;
@@ -60,7 +63,8 @@ import java.nio.file.Files;
  * timeline match the server's (brighter stars in winter, warmer autumn sunsets); the client's clock
  * runs at the server's seasonal rate; and grass, leaves and water take their seasonal colours, per
  * tree type, and go back to vanilla's when switched off; and the config screen opens from vanilla's
- * Options screen, and what is changed there is saved and applied to the running world. Run with
+ * Options screen (and from Mod Menu, which this test runs with), and what is changed there is saved and
+ * applied to the running world. Run with
  * {@code ./gradlew runClientGameTest} (needs a display; on a headless machine use {@code xvfb-run}).
  * Screenshots go to {@code build/run/clientGameTest/screenshots}.
  */
@@ -179,7 +183,23 @@ public class AlmanacClientGameTest implements FabricClientGameTest {
 
 			seasonalColours(context, world);
 			configScreen(context, world);
+			modMenu(context);
 		}
+	}
+
+	/**
+	 * With Mod Menu installed (the client test runs with it), Almanac's entry in its list has a config
+	 * button, and it opens Almanac's screen.
+	 */
+	private static void modMenu(ClientGameTestContext context) {
+		check(FabricLoader.getInstance().isModLoaded("modmenu"), "the client test should run with Mod Menu");
+		check(context.computeOnClient(client -> ModMenu.hasConfigScreen(Almanac.MOD_ID)), "Mod Menu should offer Almanac's config screen");
+		context.setScreen(() -> ModMenuApi.createModsScreen(null));
+		context.waitTicks(5);
+		context.takeScreenshot("almanac-modmenu");
+		context.setScreen(() -> ModMenu.getConfigScreen(Almanac.MOD_ID, null));
+		check(context.computeOnClient(client -> client.gui.screen() instanceof AlmanacConfigScreen), "Mod Menu's config button should open Almanac's screen");
+		context.setScreen(() -> null);
 	}
 
 	/**

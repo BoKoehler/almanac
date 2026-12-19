@@ -44,7 +44,7 @@ On Windows, use `gradlew.bat runClient` instead of `./gradlew runClient`. The fi
 
 ## Config
 
-**In game:** Options → **Almanac...** (from the title screen or the pause menu). Pick a preset, click a feature to switch it (the first click always changes what happens; a third click goes back to following the preset), and move the sliders. Hover over anything for an explanation. Done or Escape saves, and in single player (or a world you opened to LAN) the changes apply at once. On someone else's server, the world settings are greyed out because the server's own config decides them; your own settings (seasonal colours) still apply.
+**In game:** Options → **Almanac...** (from the title screen or the pause menu), or the config button next to Almanac in [Mod Menu](https://modrinth.com/mod/modmenu) if you have it (optional). Pick a preset, click a feature to switch it (the first click always changes what happens; a third click goes back to following the preset), and move the sliders. Hover over anything for an explanation. Done or Escape saves, and in single player (or a world you opened to LAN) the changes apply at once. On someone else's server, the world settings are greyed out because the server's own config decides them; your own settings (seasonal colours) still apply.
 
 **On a server:** edit `config/almanac.json` and run `/almanac config reload` (operators) to apply it without a restart. `/almanac config` lists what is on.
 

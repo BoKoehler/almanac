@@ -71,7 +71,7 @@ A technical review of this design found features that fight vanilla or cost too 
 **Other**
 
 18. **The calendar uses Almanac’s own day counter, never world time.** One day passes per overworld day rollover, and sleeping through the night counts as one day.
-19. **Iris shader values and Mod Menu integration are not planned** unless approved, since both mean optional dependencies.
+19. **Iris shader values are not planned** unless approved, since they mean an optional dependency. **Mod Menu integration was approved (Dec 2026)** as an optional, compile-only dependency: a config button in Mod Menu's list, alongside the Options-screen button.
 20. **Every player needs the mod installed.** Custom blocks and items mean vanilla clients can’t join.
 
 **Ideas adopted from the review** (verify each in the game source before building):
@@ -585,6 +585,7 @@ The common performance stack is Sodium, Lithium, ScalableLux, C2ME, FerriteCore 
 #### Config screen and presets (built in Phase 1, task 9)
 
 - **Opening it.** Vanilla's Options screen (from the title screen or the pause menu) gets an **Almanac...** button in a sixth row under Telemetry, added through Fabric's `ScreenEvents.AFTER_INIT`; vanilla's buttons move up so the six rows stay centred between the header and Done. No mixin, no Mod Menu, no keybind. If another mod has rearranged the Options screen so the Telemetry button can't be found, no button is added (the file and `/almanac config reload` still work). A client command was ruled out: a Fabric client command under `/almanac` would swallow the server's `/almanac` subcommands (see `docs/API_NOTES.md`).
+- **Mod Menu (optional).** With Mod Menu installed, Almanac's entry in its list has a config button that opens the same screen (`client/config/AlmanacModMenu`, the `modmenu` entrypoint). Mod Menu is compile-only: the released jar doesn't contain it, players don't need it, and without it the entrypoint class is never loaded. The client GameTest runs with Mod Menu installed and checks the button opens Almanac's screen.
 - **The screen** (`client/config/AlmanacConfigScreen`) is a vanilla `OptionsSubScreen` with an `OptionsList`: the preset (a cycle button, each preset explained in its tooltip), then Calendar, Weather, Visuals and Debugging sections with a full-width switch per feature and sliders or cycle buttons for the numbers. A switch reads "ON (preset)" while it follows the preset, or "ON"/"OFF" when set. Clicking goes first to the opposite of what the preset gives, then the other way, then back to the preset, so the first click always changes what happens. Footer: **Reset to Defaults** (every number to its default, every switch back to the preset; the preset stays) and **Done**.
 - **Saving.** The screen edits a copy of the config. Done or Escape writes `config/almanac.json` (only if something changed) and swaps the copy in as the live config. In single player or a LAN world it then runs `Almanac.applyConfig` on the integrated server: the calendar takes a new season length at once (keeping the season and how far through it the world is), and the synced climate settings (rain or snow by climate, the year timeline) go to every client. Everything else reads the config every tick. If the file can't be written, a toast says so and the change still applies for this session.
 - **Whose setting.** Each `Feature` has a scope: `WORLD` (the server's file decides, or the player's own in single player) or `PLAYER` (each player's own file, on any server). Only seasonal colours and their strength are per player so far. On someone else's server the world settings are shown but locked, with a tooltip saying the server decides; they still apply to the player's own worlds when changed from the title screen.
@@ -836,7 +837,7 @@ Phases 2–5 follow the roadmap above, one feature at a time.
 - [ ] License: open source (like MIT) or all rights reserved?
 - [ ] Publish on Modrinth, CurseForge, or both?
 - [ ] Should vanilla clients be able to join? (Currently no: custom blocks and items need the mod on both sides.)
-- [ ] Optional Mod Menu button (a compile-only soft integration), or config only through a command or keybind? (Since task 9 the settings open from vanilla's Options screen, so Mod Menu would only add a second way in.)
+- [x] Optional Mod Menu button (a compile-only soft integration), or config only through a command or keybind? Both: vanilla's Options screen has an Almanac... button, and Mod Menu's list has a config button when Mod Menu is installed (approved Dec 2026).
 - [ ] Java package name (currently `io.github.bokoehler.almanac`).
 
 ## Sources

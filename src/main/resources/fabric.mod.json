@@ -13,6 +13,9 @@
 		],
 		"client": [
 			"io.github.bokoehler.almanac.client.AlmanacClient"
+		],
+		"modmenu": [
+			"io.github.bokoehler.almanac.client.config.AlmanacModMenu"
 		]
 	},
 	"mixins": [
@@ -27,5 +30,8 @@
 		"minecraft": "~${minecraft_version}",
 		"java": ">=25",
 		"fabric-api": "*"
+	},
+	"suggests": {
+		"modmenu": "*"
 	}
 }
