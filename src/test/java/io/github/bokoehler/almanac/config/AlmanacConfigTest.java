@@ -131,4 +131,117 @@ class AlmanacConfigTest {
 		assertEquals(Preset.SCENERY, result.config().preset());
 		assertTrue(Files.readString(path).contains("\"debug.tick_logger\""));
 	}
+
+	@Test
+	void presetsAreFilledInFromSceneryToHardcore() {
+		// Scenery is visuals only: seasons pass and the world looks seasonal, but the weather stays vanilla's.
+		AlmanacConfig scenery = new AlmanacConfig();
+		scenery.setPreset(Preset.SCENERY);
+		assertTrue(scenery.isEnabled(Feature.ADVANCE_SEASONS));
+		assertTrue(scenery.isEnabled(Feature.DAY_LENGTH));
+		assertTrue(scenery.isEnabled(Feature.YEAR_TIMELINE));
+		assertTrue(scenery.isEnabled(Feature.SEASONAL_COLORS));
+		assertTrue(scenery.isEnabled(Feature.SEASONAL_PRECIPITATION));
+		assertFalse(scenery.isEnabled(Feature.WEATHER_SCHEDULE));
+
+		// Every other preset includes everything in the one before it.
+		Preset[] presets = Preset.values();
+		for (int i = 1; i < presets.length; i++) {
+			for (Feature feature : Feature.values()) {
+				if (feature.enabledByDefaultIn(presets[i - 1])) {
+					assertTrue(feature.enabledByDefaultIn(presets[i]), feature + " is in " + presets[i - 1] + " but not " + presets[i]);
+				}
+			}
+		}
+		for (Preset preset : new Preset[] {Preset.COZY, Preset.SURVIVAL, Preset.HARDCORE}) {
+			assertTrue(Feature.WEATHER_SCHEDULE.enabledByDefaultIn(preset), preset.toString());
+		}
+		for (Preset preset : presets) {
+			assertFalse(Feature.TICK_LOGGER.enabledByDefaultIn(preset), "the tick logger is a debugging aid");
+		}
+	}
+
+	@Test
+	void onlySeasonalColoursAreDecidedByEachPlayer() {
+		for (Feature feature : Feature.values()) {
+			assertEquals(feature == Feature.SEASONAL_COLORS ? Feature.Scope.PLAYER : Feature.Scope.WORLD, feature.scope(), feature.toString());
+		}
+	}
+
+	@Test
+	void clickingASwitchFirstChangesWhatHappensThenComesBackToThePreset() {
+		// Preset gives on: off, on, then back to the preset.
+		assertEquals(Toggle.OFF, Toggle.PRESET.next(true));
+		assertEquals(Toggle.ON, Toggle.OFF.next(true));
+		assertEquals(Toggle.PRESET, Toggle.ON.next(true));
+		// Preset gives off: on, off, then back to the preset.
+		assertEquals(Toggle.ON, Toggle.PRESET.next(false));
+		assertEquals(Toggle.OFF, Toggle.ON.next(false));
+		assertEquals(Toggle.PRESET, Toggle.OFF.next(false));
+	}
+
+	@Test
+	void aCopyCanBeEditedWithoutChangingTheOriginal() {
+		AlmanacConfig original = AlmanacConfig.defaults();
+		AlmanacConfig copy = ConfigIO.copy(original);
+		assertTrue(ConfigIO.same(original, copy));
+
+		copy.setPreset(Preset.SCENERY);
+		copy.setToggle(Feature.SEASONAL_COLORS, Toggle.OFF);
+		copy.calendar().setDaysPerSeason(12);
+		copy.weather().setRainFrequency(2.0);
+		copy.visuals().setColorStrength(0.5);
+		copy.debug().setTickSpikeMillis(100);
+
+		assertFalse(ConfigIO.same(original, copy));
+		assertEquals(Preset.COZY, original.preset());
+		assertTrue(original.isEnabled(Feature.SEASONAL_COLORS));
+		assertEquals(28, original.calendar().daysPerSeason());
+		assertEquals(1.0, original.weather().rainFrequency());
+		assertFalse(copy.isEnabled(Feature.WEATHER_SCHEDULE), "Scenery leaves the weather to vanilla");
+		assertFalse(copy.isEnabled(Feature.SEASONAL_COLORS));
+	}
+
+	@Test
+	void settersKeepNumbersInRange() {
+		AlmanacConfig config = AlmanacConfig.defaults();
+		config.calendar().setDaysPerSeason(1);
+		assertEquals(3, config.calendar().daysPerSeason());
+		config.calendar().setDaysPerSeason(500);
+		assertEquals(120, config.calendar().daysPerSeason());
+		config.calendar().setDayLengthStrength(9.0);
+		assertEquals(1.5, config.calendar().dayLengthStrength());
+		config.weather().setRainFrequency(-1.0);
+		assertEquals(0.0, config.weather().rainFrequency());
+		config.weather().setRainFrequency(Double.NaN);
+		assertEquals(1.0, config.weather().rainFrequency());
+		config.visuals().setColorStrength(4.0);
+		assertEquals(1.5, config.visuals().colorStrength());
+		config.debug().setTickLogIntervalSeconds(1);
+		assertEquals(5, config.debug().tickLogIntervalSeconds());
+		config.debug().setTickSpikeMillis(1_000_000);
+		assertEquals(10_000, config.debug().tickSpikeMillis());
+		assertTrue(config.validate().messages().isEmpty(), "values set through the setters are always valid");
+	}
+
+	@Test
+	void resetPutsEverythingBackButKeepsThePreset() {
+		AlmanacConfig config = AlmanacConfig.defaults();
+		config.setPreset(Preset.HARDCORE);
+		config.setToggle(Feature.TICK_LOGGER, Toggle.ON);
+		config.setToggle(Feature.DAY_LENGTH, Toggle.OFF);
+		config.calendar().setDaysPerSeason(10);
+		config.visuals().setColorStrength(0.2);
+
+		config.resetKeepingPreset();
+
+		assertEquals(Preset.HARDCORE, config.preset());
+		for (Feature feature : Feature.values()) {
+			assertEquals(Toggle.PRESET, config.toggle(feature), feature.toString());
+			assertEquals(feature.enabledByDefaultIn(Preset.HARDCORE), config.isEnabled(feature), feature.toString());
+		}
+		AlmanacConfig defaults = AlmanacConfig.defaults();
+		defaults.setPreset(Preset.HARDCORE);
+		assertTrue(ConfigIO.same(defaults, config));
+	}
 }

@@ -140,6 +140,7 @@ From `net.minecraft.world.level.biome.Biome`:
   - Send in play: `ServerPlayNetworking.canSend(player, TYPE)` / `send(player, payload)`.
   - Client: `ClientConfigurationNetworking.registerGlobalReceiver(TYPE, (payload, context) -> ...)` and `ClientPlayNetworking.registerGlobalReceiver(...)`. Connection events: `ClientConfigurationConnectionEvents` (`INIT`, `START`, `COMPLETE`, `READY`, `DISCONNECT`) and `ClientPlayConnectionEvents.DISCONNECT`.
   - In singleplayer the payload object is handed over in memory, not encoded, so test codecs separately.
+- **Client commands don't mix with a server command of the same root (checked in Fabric API's `ClientCommandInternals`, task 9):** a client command is tried first and handed to the server only when it fails with "unknown command" or a parse error. A client `/almanac config` would make `/almanac date` fail with "incorrect argument" on the client instead of reaching the server. Use another root, or none.
 - **Codecs:** `ByteBufCodecs.VAR_INT`, `VAR_LONG`, `INT`, `LONG`, `BOOL`, `DOUBLE`; `StreamCodec.composite(...)` (7 fields checked); `ByteBufCodecs.map(IntFunction<M>, keyCodec, valueCodec[, maxSize])`; `ByteBufCodecs.idMapper(IntFunction, ToIntFunction)`; `ResourceKey.streamCodec(registryKey)`; `codec.map(to, from)`.
 - **DFU codecs:** `optionalFieldOf` is strict: a present but invalid value fails the whole record (checked by `ProfileOverrideCodecTest`). `Codec.doubleRange(min, max)` errors name the value. `Codec.STRING.comapFlatMap(parse, toString)` for enums with a custom error.
 - **Command arguments:** `ResourceArgument.resource(buildContext, Registries.BIOME)` and `ResourceArgument.getResource(context, name, Registries.BIOME)` → `Holder.Reference<Biome>`. Biome at a command source: `source.getLevel().getBiome(BlockPos.containing(source.getPosition()))`.
@@ -160,6 +161,20 @@ From `net.minecraft.world.level.biome.Biome`:
   - `DebugScreenEntry#display(DebugScreenDisplayer, @Nullable Level serverOrClientLevel, @Nullable LevelChunk clientChunk, @Nullable LevelChunk serverChunk)`; the displayer has `addLine`, `addPriorityLine` and `addToGroup`.
   - New entries can be switched on in the debug options screen; they are probably off by default (not yet checked).
 
+## Config screen widgets (verified in task 9)
+
+- **`OptionsSubScreen(lastScreen, Options, title)`:** `init()` adds the title, then `addContents()` (creates `list`, an `OptionsList`, and calls the abstract `addOptions()`), then `addFooter()` (a 200-wide Done button), all in a `HeaderAndFooterLayout`. `onClose()` applies unsaved slider values and calls `minecraft.gui.setScreen(lastScreen)`; `removed()` saves `options.txt`. Both can be overridden.
+- **`OptionsList`:** `addBig(AbstractWidget)` (310 wide), `addSmall(AbstractWidget, @Nullable AbstractWidget)` (150 each), `addHeader(Component)`. Rows are 25 high. `AbstractScrollArea.setScrollAmount(double)`, `maxScrollAmount()`. Its entry classes are protected; reach a row's widgets through `children()` and `ContainerEventHandler.children()`. Scrolling over a widget in the list scrolls the list.
+- **`OptionInstance.createButton(options)`** calls `options.save()` on every change, so settings that don't live in `options.txt` should use the widgets directly:
+  - `CycleButton.builder(Function<T, Component> valueText, T initial).withValues(T...).withTooltip(T -> Tooltip).create(Component name, (button, value) -> ...)` (150 × 20, text "name: value"; shift-click goes back).
+  - `AbstractSliderButton(x, y, width, height, message, value0to1)`: implement `updateMessage()` and `applyValue()`; the position is the protected `value`.
+  - `Button` is abstract in 26.3: `Button.builder(message, onPress).width(w).tooltip(t).build()` makes a `Button.Plain`; subclass `Button.Plain` (protected constructor, `Button.DEFAULT_NARRATION`) for a button class of your own.
+  - `CommonComponents.optionNameValue(name, value)`, `optionStatus(boolean)` (ON/OFF), `OPTION_ON`, `OPTION_OFF`, `GUI_DONE`. `Tooltip.create(Component)` wraps text and keeps `\n` line breaks; inactive widgets still show their tooltip.
+  - `LinearLayout.horizontal().spacing(8)` and `layout.addToFooter(...)` for a row of footer buttons.
+- **Screens and toasts:** `minecraft.gui.screen()` is the open screen, `minecraft.gui.setScreen(screen)` opens one. `Minecraft.hasSingleplayerServer()` / `getSingleplayerServer()` (an `IntegratedServer`; `server.execute(...)` runs on its thread). `SystemToast.add(minecraft.gui.toastManager(), SystemToast.SystemToastId.WORLD_ACCESS_FAILURE, title, message)`.
+- **Vanilla's Options screen:** header with the title and a row of the FOV slider and Online button; a two-column `GridLayout` of ten buttons (skin, sounds, video, controls, language, chat, resource packs, accessibility, telemetry, credits; padding 4, so rows are 24 apart); Done (200 wide) in the footer. `new OptionsScreen(lastScreen, options)`. It overrides `repositionElements()` to re-arrange its layout, so a resize keeps its widgets.
+- **Fabric screen events (`fabric-screen-api-v1` 5.2.8):** `ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) -> ...)` fires after `Screen.init(int, int)` and after `Screen.resize`. `Screens.getWidgets(screen)` is a live list: adding or removing updates the screen's renderables, children and narratables. Because the Options screen keeps its widgets on resize, remove a widget added earlier before adding it again. Read a button's text key with `widget.getMessage().getContents() instanceof TranslatableContents t ? t.getKey() : null`.
+
 ## GameTest
 
 Set up and verified Dec 2026 (Loom 1.20.2 `FabricApiTesting`, Fabric API `fabric-gametest-api-v1` 4.0.41 and `fabric-client-gametest-api-v1` 6.0.17).
@@ -176,6 +191,7 @@ Set up and verified Dec 2026 (Loom 1.20.2 `FabricApiTesting`, Fabric API `fabric
   - `context.worldBuilder().create()` gives a `TestSingleplayerContext` (close it with try-with-resources). The default test world is a superflat world.
   - Its `getConnection().waitForChunksRender()` waits for chunks to render. `getServer().runCommand(...)` / `computeOnServer(...)` reach the integrated server.
   - `context.computeOnClient(client -> ...)` and `waitFor(predicate, timeoutTicks)` reach the client.
+  - `context.setScreen(() -> screen)` opens a screen (`() -> null` closes it). `context.clickScreenButton(translationKey)` presses a `Button` whose whole text is that translation, or a `CycleButton` with that name, but only among the screen's own widgets: widgets inside an `OptionsList` aren't found (press those with `button.onPress(new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0))` on the client thread).
   - `context.takeScreenshot(name)` writes `build/run/clientGameTest/screenshots/NNNN_<name>.png` (854x480).
 - **Without a screen (cloud sessions, CI):** the 26.3 client tries OpenGL first, then Vulkan.
   - Under Xvfb the OpenGL backend fails with "Couldn't find matching GLX visual": `GlBackend` asks SDL for an sRGB-capable framebuffer (`SDL_GL_SetAttribute(22, 1)`), and none of Xvfb's 80 GLX visuals is sRGB-capable. Forcing a visual with `SDL_VIDEO_X11_VISUALID` only moves the failure to "Could not create GL context".

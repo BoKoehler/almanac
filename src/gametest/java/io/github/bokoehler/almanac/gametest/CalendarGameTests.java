@@ -1,5 +1,6 @@
 package io.github.bokoehler.almanac.gametest;
 
+import io.github.bokoehler.almanac.Almanac;
 import io.github.bokoehler.almanac.calendar.AlmanacCalendar;
 import io.github.bokoehler.almanac.calendar.CalendarDate;
 import io.github.bokoehler.almanac.calendar.CalendarState;
@@ -12,6 +13,10 @@ import io.github.bokoehler.almanac.calendar.YearClockPosition;
 import io.github.bokoehler.almanac.climate.WeatherRecord;
 import io.github.bokoehler.almanac.climate.WeatherSchedule;
 import io.github.bokoehler.almanac.climate.WeatherState;
+import io.github.bokoehler.almanac.config.AlmanacConfig;
+import io.github.bokoehler.almanac.config.ConfigIO;
+import io.github.bokoehler.almanac.config.Feature;
+import io.github.bokoehler.almanac.config.Preset;
 import io.github.bokoehler.almanac.debug.FastForward;
 import io.github.bokoehler.almanac.debug.FastForwardSpeed;
 import io.github.bokoehler.almanac.world.ClimateSettings;
@@ -36,6 +41,11 @@ import net.minecraft.world.clock.WorldClock;
 import net.minecraft.world.clock.WorldClocks;
 import net.minecraft.world.level.saveddata.WeatherData;
 import net.minecraft.world.phys.Vec3;
+import org.jspecify.annotations.Nullable;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
 
 /**
  * Server-side tests for the calendar. Run with {@code ./gradlew runGameTest} (also part of
@@ -59,6 +69,9 @@ public class CalendarGameTests {
 		long[] start = new long[1];
 		long[] elapsed = new long[1];
 		float[] stars = new float[2];
+		CalendarDate[] dateBefore = new CalendarDate[1];
+		String[] savedConfig = new String[1];
+		Preset[] presetBefore = new Preset[1];
 
 		helper.startSequence()
 				// The day counter: one day per forward rollover, however far the clock jumps.
@@ -260,8 +273,63 @@ public class CalendarGameTests {
 					expectClockRate(helper, server, 1.0F, "on a midwinter day");
 					helper.assertTrue(clocks.getInstance(overworld).rate() > 1.35F, "a midwinter day should run fast, was " + clocks.getInstance(overworld).rate());
 					expectYearClockInStep(helper, server, "on a midwinter day");
+					// /almanac config reload reads the file again and applies it at once: here the Scenery
+					// preset (vanilla's weather) and a shorter season, which rescales today's date.
+					dateBefore[0] = AlmanacCalendar.today(server);
+					savedConfig[0] = readConfigFile();
+					presetBefore[0] = Almanac.config().preset();
+					AlmanacConfig scenery = ConfigIO.copy(Almanac.config());
+					scenery.setPreset(Preset.SCENERY);
+					scenery.calendar().setDaysPerSeason(14);
+					writeConfigFile(scenery);
+					server.getCommands().performPrefixedCommand(console, "almanac config reload");
+				})
+				.thenIdle(2)
+				.thenExecute(() -> {
+					helper.assertValueEqual(Almanac.config().preset(), Preset.SCENERY, "preset after /almanac config reload");
+					helper.assertFalse(Almanac.config().isEnabled(Feature.WEATHER_SCHEDULE), "Scenery should leave the weather to vanilla");
+					CalendarDate rescaled = AlmanacCalendar.today(server);
+					helper.assertValueEqual(rescaled.daysPerSeason(), 14, "season length after the reload");
+					helper.assertValueEqual(rescaled.season(), dateBefore[0].season(), "season after the season length changed");
+					helper.assertValueEqual(rescaled.year(), dateBefore[0].year(), "year after the season length changed");
+					restoreConfigFile(savedConfig[0]);
+					server.getCommands().performPrefixedCommand(console, "almanac config reload");
+				})
+				.thenIdle(2)
+				.thenExecute(() -> {
+					helper.assertValueEqual(Almanac.config().preset(), presetBefore[0], "preset after putting the file back");
+					helper.assertValueEqual(AlmanacCalendar.today(server).daysPerSeason(), CalendarDate.DEFAULT_DAYS_PER_SEASON, "season length after putting the file back");
+					helper.assertValueEqual(AlmanacCalendar.today(server).season(), dateBefore[0].season(), "season after putting the file back");
 				})
 				.thenSucceed();
+	}
+
+	private static @Nullable String readConfigFile() {
+		try {
+			return Files.exists(Almanac.configPath()) ? Files.readString(Almanac.configPath()) : null;
+		} catch (IOException e) {
+			throw new UncheckedIOException(e);
+		}
+	}
+
+	private static void writeConfigFile(AlmanacConfig config) {
+		try {
+			ConfigIO.write(Almanac.configPath(), config);
+		} catch (IOException e) {
+			throw new UncheckedIOException(e);
+		}
+	}
+
+	private static void restoreConfigFile(@Nullable String saved) {
+		try {
+			if (saved == null) {
+				Files.deleteIfExists(Almanac.configPath());
+			} else {
+				Files.writeString(Almanac.configPath(), saved);
+			}
+		} catch (IOException e) {
+			throw new UncheckedIOException(e);
+		}
 	}
 
 	/** The overworld clock runs at {@code base} times the seasonal day-length factor for today and the time of day. */

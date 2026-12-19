@@ -62,6 +62,21 @@ public final class ConfigIO {
 		return new Result(config, messages);
 	}
 
+	/**
+	 * An independent copy, for editing without touching the live config (the config screen edits a copy
+	 * and swaps it in when done).
+	 */
+	public static AlmanacConfig copy(AlmanacConfig config) {
+		AlmanacConfig copy = GSON.fromJson(GSON.toJson(config), AlmanacConfig.class);
+		copy.validate();
+		return copy;
+	}
+
+	/** Whether two configs would write the same file. */
+	public static boolean same(AlmanacConfig a, AlmanacConfig b) {
+		return GSON.toJson(a).equals(GSON.toJson(b));
+	}
+
 	public static void write(Path path, AlmanacConfig config) throws IOException {
 		Path parent = path.toAbsolutePath().getParent();
 		if (parent != null) {

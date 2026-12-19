@@ -1,14 +1,18 @@
 package io.github.bokoehler.almanac.gametest;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import io.github.bokoehler.almanac.Almanac;
 import io.github.bokoehler.almanac.calendar.AlmanacCalendar;
 import io.github.bokoehler.almanac.calendar.CalendarDate;
 import io.github.bokoehler.almanac.calendar.Season;
 import io.github.bokoehler.almanac.calendar.YearClock;
 import io.github.bokoehler.almanac.client.SeasonalColors;
+import io.github.bokoehler.almanac.client.config.AlmanacConfigScreen;
+import io.github.bokoehler.almanac.client.config.AlmanacOptionsButton;
 import io.github.bokoehler.almanac.climate.ClimateBreakdown;
 import io.github.bokoehler.almanac.climate.TintKind;
 import io.github.bokoehler.almanac.config.Feature;
+import io.github.bokoehler.almanac.config.Preset;
 import io.github.bokoehler.almanac.config.Toggle;
 import io.github.bokoehler.almanac.world.BiomeClimateTable;
 import io.github.bokoehler.almanac.world.BiomeClimates;
@@ -18,10 +22,21 @@ import io.github.bokoehler.almanac.world.WorldClimate;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.AbstractButton;
+import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.components.OptionsList;
 import net.minecraft.client.gui.components.debug.DebugScreenEntryStatus;
+import net.minecraft.client.gui.components.events.ContainerEventHandler;
+import net.minecraft.client.gui.components.events.GuiEventListener;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.options.OptionsScreen;
+import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.client.renderer.BiomeColors;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.CommonComponents;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.attribute.EnvironmentAttributes;
 import net.minecraft.world.clock.ClockInstance;
@@ -34,13 +49,18 @@ import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+
 /**
  * Client-side test: the server's calendar, biome climate table and climate settings reach the client,
  * on join and when they change; the client computes the same climate as the server; Almanac's F3 lines
  * draw; the client draws the rain or snow the server decides; and the client's year clock and year
  * timeline match the server's (brighter stars in winter, warmer autumn sunsets); the client's clock
  * runs at the server's seasonal rate; and grass, leaves and water take their seasonal colours, per
- * tree type, and go back to vanilla's when switched off. Run with
+ * tree type, and go back to vanilla's when switched off; and the config screen opens from vanilla's
+ * Options screen, and what is changed there is saved and applied to the running world. Run with
  * {@code ./gradlew runClientGameTest} (needs a display; on a headless machine use {@code xvfb-run}).
  * Screenshots go to {@code build/run/clientGameTest/screenshots}.
  */
@@ -158,6 +178,134 @@ public class AlmanacClientGameTest implements FabricClientGameTest {
 			check(rateOnClient == rateOnServer, "client clock rate " + rateOnClient + " should match the server's " + rateOnServer);
 
 			seasonalColours(context, world);
+			configScreen(context, world);
+		}
+	}
+
+	/**
+	 * The config screen: opened from vanilla's Options screen, edited the way a player would (the preset
+	 * and two switches), and saved with Done, which applies to the running world at once: the integrated
+	 * server syncs the new climate settings and the colours go back to vanilla's. The file is put back
+	 * afterwards.
+	 */
+	private static void configScreen(ClientGameTestContext context, TestSingleplayerContext world) {
+		String savedFile = readConfigFile();
+		context.runOnClient(client -> {
+			client.debugEntries.setStatus(Almanac.id("almanac_calendar"), DebugScreenEntryStatus.IN_OVERLAY);
+			client.debugEntries.setStatus(Almanac.id("almanac_climate"), DebugScreenEntryStatus.IN_OVERLAY);
+		});
+		context.setScreen(() -> new OptionsScreen(null, Minecraft.getInstance().options));
+		context.waitTicks(2);
+		// A resize runs Fabric's screen events again; the button must not be added twice.
+		context.runOnClient(client -> {
+			Screen options = client.gui.screen();
+			options.resize(options.width, options.height);
+		});
+		int buttons = context.computeOnClient(client -> countButtons(client.gui.screen(), Component.translatable(AlmanacOptionsButton.TRANSLATION_KEY).getString()));
+		check(buttons == 1, "the Options screen should have one Almanac button after a resize, had " + buttons);
+		context.takeScreenshot("almanac-options");
+
+		context.clickScreenButton(AlmanacOptionsButton.TRANSLATION_KEY);
+		check(context.computeOnClient(client -> client.gui.screen() instanceof AlmanacConfigScreen), "the Almanac button should open the config screen");
+		context.waitTicks(2);
+		context.takeScreenshot("almanac-config");
+
+		// Cozy to Scenery is three clicks (Survival, Hardcore, Scenery). Scenery leaves the weather to
+		// vanilla, which the weather switch now shows.
+		for (int i = 0; i < 3; i++) {
+			pressInConfigList(context, "almanac.config.preset");
+		}
+		check(context.computeOnClient(client -> ((AlmanacConfigScreen) client.gui.screen()).edited().preset()) == Preset.SCENERY, "the preset should now be Scenery");
+		String weatherRow = context.computeOnClient(client -> configListWidget(client.gui.screen(), "almanac.config.feature.weather.schedule").getMessage().getString());
+		String offFromPreset = Component.translatable("almanac.config.toggle.preset", CommonComponents.OPTION_OFF).getString();
+		check(weatherRow.endsWith(offFromPreset), "with Scenery the weather switch should read \"" + offFromPreset + "\", was \"" + weatherRow + "\"");
+		// One click on a switch the preset turns on turns it off.
+		pressInConfigList(context, "almanac.config.feature.visuals.seasonal_colors");
+		pressInConfigList(context, "almanac.config.feature.weather.seasonal_precipitation");
+		context.runOnClient(client -> configList(client.gui.screen()).setScrollAmount(configList(client.gui.screen()).maxScrollAmount() * 0.45));
+		context.waitTicks(2);
+		context.takeScreenshot("almanac-config-edited");
+		check(Almanac.config().preset() == Preset.COZY, "nothing changes before Done");
+
+		long redraws = context.computeOnClient(client -> SeasonalColors.redraws());
+		context.clickScreenButton("gui.done");
+		check(context.computeOnClient(client -> client.gui.screen() instanceof OptionsScreen), "Done should go back to the Options screen");
+		context.setScreen(() -> null);
+
+		check(Almanac.config().preset() == Preset.SCENERY, "Done should make Scenery the live preset");
+		check(!Almanac.config().isEnabled(Feature.WEATHER_SCHEDULE), "Scenery should turn the weather plan off");
+		check(Almanac.config().toggle(Feature.SEASONAL_COLORS) == Toggle.OFF, "seasonal colours should be switched off");
+		String written = readConfigFile();
+		check(written != null && written.contains("\"preset\": \"SCENERY\"") && written.contains("\"visuals.seasonal_colors\": \"off\""),
+				"Done should write the file, which reads: " + written);
+		// Applied to the running world: the integrated server synced the new setting, and the colours went back to vanilla's.
+		context.waitFor(client -> !WorldClimate.settings(client.level).seasonalPrecipitation(), 100);
+		context.waitFor(client -> SeasonalColors.paletteDate() == null && SeasonalColors.redraws() > redraws && !SeasonalColors.redrawing(), 100);
+		world.getConnection().waitForChunksRender();
+		context.waitTicks(5);
+		context.takeScreenshot("almanac-config-applied");
+
+		// Put the file back the way it was.
+		restoreConfigFile(savedFile);
+		context.runOnClient(client -> Almanac.reloadConfig());
+		world.getServer().runOnServer(Almanac::applyConfig);
+		context.waitFor(client -> WorldClimate.settings(client.level).seasonalPrecipitation() && SeasonalColors.paletteDate() != null, 100);
+	}
+
+	private static OptionsList configList(Screen screen) {
+		for (GuiEventListener child : screen.children()) {
+			if (child instanceof OptionsList list) {
+				return list;
+			}
+		}
+		throw new AssertionError("the config screen has no options list");
+	}
+
+	/** The widget in the config screen's list whose text starts with the name {@code key} translates to. */
+	private static AbstractWidget configListWidget(Screen screen, String key) {
+		String name = Component.translatable(key).getString() + ": ";
+		for (Object entry : configList(screen).children()) {
+			for (GuiEventListener element : ((ContainerEventHandler) entry).children()) {
+				if (element instanceof AbstractWidget widget && widget.getMessage().getString().startsWith(name)) {
+					return widget;
+				}
+			}
+		}
+		throw new AssertionError("no \"" + name + "...\" in the config screen");
+	}
+
+	/** Clicks a button in the config screen's list, as a player would. */
+	private static void pressInConfigList(ClientGameTestContext context, String key) {
+		context.runOnClient(client -> ((AbstractButton) configListWidget(client.gui.screen(), key)).onPress(new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0)));
+	}
+
+	private static int countButtons(Screen screen, String text) {
+		int count = 0;
+		for (GuiEventListener child : screen.children()) {
+			if (child instanceof AbstractWidget widget && widget.getMessage().getString().equals(text)) {
+				count++;
+			}
+		}
+		return count;
+	}
+
+	private static @Nullable String readConfigFile() {
+		try {
+			return Files.exists(Almanac.configPath()) ? Files.readString(Almanac.configPath()) : null;
+		} catch (IOException e) {
+			throw new UncheckedIOException(e);
+		}
+	}
+
+	private static void restoreConfigFile(@Nullable String saved) {
+		try {
+			if (saved == null) {
+				Files.deleteIfExists(Almanac.configPath());
+			} else {
+				Files.writeString(Almanac.configPath(), saved);
+			}
+		} catch (IOException e) {
+			throw new UncheckedIOException(e);
 		}
 	}
 

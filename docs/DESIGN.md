@@ -353,7 +353,7 @@ Almanac plans the weather and makes vanilla follow the plan (review decision #1)
   - **Vanilla's own snow layers and ice** still form, but only where vanilla and Almanac both say it is cold, so no snow piles up in a snowy taiga's summer and warm biomes get none yet. Phase 2's snow system replaces them.
   - **Cost:** per tick and per thread, one temperature per climate profile in use; every call after that is a couple of map reads.
   - **Client and server agree:** they run the same code on the same synced inputs. Whether the feature is on is part of the synced climate settings, so a client follows the server, and draws vanilla's rain and snow on a server without Almanac.
-- **Config:** features `weather.schedule` and `weather.seasonal_precipitation` (both on in every preset), and `weather.rainFrequency`.
+- **Config:** features `weather.schedule` (on in Cozy, Survival and Hardcore; off in Scenery, which keeps vanilla's random weather) and `weather.seasonal_precipitation` (on in every preset: it changes what falls, not how often), and `weather.rainFrequency`.
 - **Commands:** `/almanac weather` (gamemasters) shows the weather now and as planned, whether Almanac is in charge or waiting, today's plan and log, the plan for the next three days, and a summary of the log. `/almanac here` shows what falls there when it rains (and why), and the weather and wind.
 
 ### Weather and events
@@ -582,6 +582,42 @@ The common performance stack is Sodium, Lithium, ScalableLux, C2ME, FerriteCore 
 - Automated tests that skip months and check snow, crops and animals end up where expected, plus a benchmark that runs a year on a server and logs tick times.
 - Difficulty presets: **Scenery** (visuals only), **Cozy** (+ crops and weather), **Survival** (+ body temp, spoilage, ecology), **Hardcore** (everything, harsh tuning).
 
+#### Config screen and presets (built in Phase 1, task 9)
+
+- **Opening it.** Vanilla's Options screen (from the title screen or the pause menu) gets an **Almanac...** button in a sixth row under Telemetry, added through Fabric's `ScreenEvents.AFTER_INIT`; vanilla's buttons move up so the six rows stay centred between the header and Done. No mixin, no Mod Menu, no keybind. If another mod has rearranged the Options screen so the Telemetry button can't be found, no button is added (the file and `/almanac config reload` still work). A client command was ruled out: a Fabric client command under `/almanac` would swallow the server's `/almanac` subcommands (see `docs/API_NOTES.md`).
+- **The screen** (`client/config/AlmanacConfigScreen`) is a vanilla `OptionsSubScreen` with an `OptionsList`: the preset (a cycle button, each preset explained in its tooltip), then Calendar, Weather, Visuals and Debugging sections with a full-width switch per feature and sliders or cycle buttons for the numbers. A switch reads "ON (preset)" while it follows the preset, or "ON"/"OFF" when set. Clicking goes first to the opposite of what the preset gives, then the other way, then back to the preset, so the first click always changes what happens. Footer: **Reset to Defaults** (every number to its default, every switch back to the preset; the preset stays) and **Done**.
+- **Saving.** The screen edits a copy of the config. Done or Escape writes `config/almanac.json` (only if something changed) and swaps the copy in as the live config. In single player or a LAN world it then runs `Almanac.applyConfig` on the integrated server: the calendar takes a new season length at once (keeping the season and how far through it the world is), and the synced climate settings (rain or snow by climate, the year timeline) go to every client. Everything else reads the config every tick. If the file can't be written, a toast says so and the change still applies for this session.
+- **Whose setting.** Each `Feature` has a scope: `WORLD` (the server's file decides, or the player's own in single player) or `PLAYER` (each player's own file, on any server). Only seasonal colours and their strength are per player so far. On someone else's server the world settings are shown but locked, with a tooltip saying the server decides; they still apply to the player's own worlds when changed from the title screen.
+- **Servers.** `/almanac config` (operators) lists the preset and every feature, and whether it follows the preset or is set in the file. `/almanac config reload` reads the file again, shows any problems in it, and applies it like the screen does.
+- **Tests.** Unit tests pin the preset table (each preset includes everything in the one before it), the click order, copies and the setters' ranges. The ordered server GameTest sequence switches to Scenery with 14-day seasons through `/almanac config reload` and back. The client GameTest opens the screen from the Options screen (checking a resize doesn't add a second button), picks Scenery and switches two features off the way a player would, presses Done, and checks the file, the integrated server's synced settings and that the colours went back to vanilla's.
+
+#### Presets
+
+What each preset turns on. Built features are set on their `Feature` entry; for the rest this is the plan, and each task confirms its row when it adds the feature. Tuning that differs between presets (how harsh, how fast) is listed in brackets.
+
+| Feature | Scenery | Cozy | Survival | Hardcore |
+| --- | --- | --- | --- | --- |
+| Seasons pass, day length, seasonal sky, seasonal colours *(built)* | on | on | on | on |
+| Rain or snow by climate *(built)* | on | on | on | on |
+| Almanac's weather plan *(built)* | off | on | on | on |
+| Tick time log *(built)* | off | off | off | off |
+| Snow cover (layers on natural ground) and melt | on | on | on | on |
+| Powder snow drifts (#5) | off | off | on | on |
+| Freezing water and thin ice | off | on | on | on |
+| Leaf litter and dry grass | on | on | on | on |
+| Crops by temperature and season, greenhouses | off | on | on | on |
+| Frost damage to crops | off | on (slows growth) | on (damages) | on (kills) |
+| Weather Station, Almanac item, advancements | on | on | on | on |
+| Climate spawns and animal variants, dormancy, bees, breeding season | off | off | on | on |
+| Seasonal hostile mobs, raid season, elite mobs | off | off | on | on (stronger) |
+| Fishing tables and salmon runs | off | on | on | on |
+| Body temperature, armour insulation, wet clothes | off | off | on | on (harsher) |
+| Spoilage, cellars and icehouses | off | off | on | on (faster) |
+| Villager schedules, outfits and prices; festivals; folklore hints | off | on | on | on |
+| Aurora, harvest moon, year recap | on | on | on | on |
+
+Cozy stays the default, so the survival layer is opt-in unless the open question below decides otherwise.
+
 ## Risks and workarounds
 
 These are the things most likely to break, lag or simply not work, with the planned fix for each. Claude Code should treat this as a checklist when building each system.
@@ -775,7 +811,7 @@ almanac/
 6. **Year timeline.** The `almanac:year` world clock and one-year timelines for sky, fog, light and ambient sound. *(Done: see “Year timeline” under the vanilla systems. A standard-year clock kept in step with the calendar, following the overworld clock's rate and pause; a timeline in `#minecraft:in_overworld` for stars, sunrises, sky, fog, clouds, sunlight and summer-only firefly song; switched off at once through a synced setting and one mixin. Covered by unit tests, server GameTests (the clock in step after rollovers, skipped days, `/almanac date`, fast-forward and `/time pause`; winter stars over 1.5× summer's; fireflies quiet in winter; vanilla values back when switched off) and the client GameTest, which checks the client's clock and stars match the server's and screenshots winter and summer stars and summer and autumn sunsets. Checked on a dedicated server with `/time of almanac:year`.)*
 7. **Day length.** Longer summer days and winter nights through the overworld clock’s rate. *(Done: see “Day length” under the calendar. The day and night halves of the clock run at rates that keep 24,000 game ticks a day, following 45° latitude (8.6 to 15.4 hours of daylight) scaled by `calendar.dayLengthStrength`; one clock-rate controller combines the day length, `/time rate` and fast-forward. Covered by unit tests, server GameTests (midsummer day and night rates, midwinter, `/time rate` kept, fast-forward landing and handing back) and the client GameTest (the client's clock rate matches the server's). Checked on a dedicated server, including a crash in the middle of a fast-forward.)*
 8. **Seasonal colours.** Grass, foliage per tree type, water and sky tint, with staggered chunk re-meshing. *(Done: see “Seasonal colours” under visuals. Grass, eight kinds of leaves and water follow each biome's warmth, wet and dry seasons and frost, with autumn colours per tree type and grove-by-grove timing; registered colour resolvers and tint sources, no mixins; the world redrawn nearest-first over two seconds only when colours have moved enough. Sky tint came with task 6. Covered by unit tests and the client GameTest, which plants oak, birch, dark oak and spruce by a pond, checks the colours in summer, late autumn and winter and with the feature off, and screenshots each season. Checked on a dedicated server; still to check with Sodium.)*
-9. **Config screen and presets.** In-game config screen built from vanilla widgets; Scenery/Cozy/Survival/Hardcore presets filled in.
+9. **Config screen and presets.** In-game config screen built from vanilla widgets; Scenery/Cozy/Survival/Hardcore presets filled in. *(Done: see “Config screen and presets” and “Presets” under tooling. An **Almanac...** button on vanilla's Options screen opens a vanilla-widget screen with the preset, a switch per feature and sliders; Done saves and, in single player or LAN, applies at once (season length and synced settings included). World settings are locked on someone else's server. Scenery now leaves the weather to vanilla; the preset plan for every later feature is in the table. `/almanac config` and `/almanac config reload` for servers. 163 unit tests; the server sequence reloads the config; the client test drives the screen like a player. Tested on a dedicated server.)*
 10. **Performance check.** Run a fast-forwarded year on a dedicated server and log tick times. Then repeat with whichever of Sodium, Lithium, ScalableLux, C2ME, FerriteCore, ModernFix and Iris have a build for the target version, in a separate test setup (never as real dependencies), and fix any conflicts.
 
 Phases 2–5 follow the roadmap above, one feature at a time.
@@ -795,12 +831,12 @@ Phases 2–5 follow the roadmap above, one feature at a time.
 - [ ] Final mod name and mod ID. Check that “Almanac” isn’t taken on Modrinth and CurseForge.
 - [ ] Default season length (24, 28 or 32 days)?
 - [ ] Planet mode (latitude by Z coordinate) on or off by default?
-- [ ] Survival layer (body temperature, spoilage) on by default, or opt-in through the Survival preset?
+- [ ] Survival layer (body temperature, spoilage) on by default, or opt-in through the Survival preset? (As built, opt-in: Cozy is the default preset.)
 - [x] When to port to 26.4: reassess after Phase 1 (see *Phase 1 tasks*).
 - [ ] License: open source (like MIT) or all rights reserved?
 - [ ] Publish on Modrinth, CurseForge, or both?
 - [ ] Should vanilla clients be able to join? (Currently no: custom blocks and items need the mod on both sides.)
-- [ ] Optional Mod Menu button (a compile-only soft integration), or config only through a command or keybind?
+- [ ] Optional Mod Menu button (a compile-only soft integration), or config only through a command or keybind? (Since task 9 the settings open from vanilla's Options screen, so Mod Menu would only add a second way in.)
 - [ ] Java package name (currently `io.github.bokoehler.almanac`).
 
 ## Sources

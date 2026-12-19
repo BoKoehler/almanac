@@ -13,7 +13,9 @@ import io.github.bokoehler.almanac.calendar.DayLength;
 import io.github.bokoehler.almanac.calendar.Season;
 import io.github.bokoehler.almanac.climate.ClimateProfile;
 import io.github.bokoehler.almanac.climate.ClimateZone;
+import io.github.bokoehler.almanac.config.AlmanacConfig;
 import io.github.bokoehler.almanac.config.Feature;
+import io.github.bokoehler.almanac.config.Toggle;
 import io.github.bokoehler.almanac.debug.ClimateReport;
 import io.github.bokoehler.almanac.debug.FastForward;
 import io.github.bokoehler.almanac.debug.FastForwardSpeed;
@@ -32,6 +34,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.clock.WorldClocks;
 import net.minecraft.world.level.biome.Biome;
+import java.util.List;
 import java.util.Locale;
 
 /**
@@ -47,6 +50,9 @@ import java.util.Locale;
  *       recorded, and whether Almanac is in charge (gamemasters).</li>
  *   <li>{@code /almanac fastforward <days> [seconds_per_day]} and {@code /almanac fastforward stop}: a
  *       time-lapse of the overworld clock (operators).</li>
+ *   <li>{@code /almanac config}: the preset and which features are on (operators).</li>
+ *   <li>{@code /almanac config reload}: reads {@code config/almanac.json} again and applies it at once,
+ *       for servers, whose file can't be edited from the in-game config screen (operators).</li>
  * </ul>
  */
 public final class AlmanacCommands {
@@ -97,7 +103,43 @@ public final class AlmanacCommands {
 								.then(Commands.argument("seconds_per_day", DoubleArgumentType.doubleArg(
 												FastForwardSpeed.MIN_SECONDS_PER_DAY, FastForwardSpeed.MAX_SECONDS_PER_DAY))
 										.executes(context -> fastForward(context, IntegerArgumentType.getInteger(context, "days"),
-												DoubleArgumentType.getDouble(context, "seconds_per_day")))))));
+												DoubleArgumentType.getDouble(context, "seconds_per_day"))))))
+				.then(Commands.literal("config")
+						.requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+						.executes(AlmanacCommands::showConfig)
+						.then(Commands.literal("reload")
+								.executes(AlmanacCommands::reloadConfig))));
+	}
+
+	private static int showConfig(CommandContext<CommandSourceStack> context) {
+		AlmanacConfig config = Almanac.config();
+		CommandSourceStack source = context.getSource();
+		source.sendSuccess(() -> Component.translatable("commands.almanac.config.preset",
+				Component.translatable("almanac.config.preset." + config.preset().id())), false);
+		for (Feature feature : Feature.values()) {
+			Toggle toggle = config.toggle(feature);
+			Component state = Component.translatable(config.isEnabled(feature) ? "almanac.config.on" : "almanac.config.off");
+			Component how = toggle == Toggle.PRESET
+					? Component.translatable("commands.almanac.config.from_preset")
+					: Component.translatable("commands.almanac.config.forced");
+			Component who = feature.scope() == Feature.Scope.PLAYER
+					? Component.translatable("commands.almanac.config.player")
+					: Component.empty();
+			source.sendSuccess(() -> Component.translatable("commands.almanac.config.feature", feature.key(), state, how, who), false);
+		}
+		return 1;
+	}
+
+	private static int reloadConfig(CommandContext<CommandSourceStack> context) {
+		CommandSourceStack source = context.getSource();
+		List<String> problems = Almanac.reloadConfig();
+		Almanac.applyConfig(source.getServer());
+		for (String problem : problems) {
+			source.sendFailure(Component.literal(problem));
+		}
+		source.sendSuccess(() -> Component.translatable("commands.almanac.config.reloaded",
+				Component.translatable("almanac.config.preset." + Almanac.config().preset().id())), true);
+		return 1;
 	}
 
 	private static int here(CommandContext<CommandSourceStack> context) {

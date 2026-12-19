@@ -85,6 +85,21 @@ public final class AlmanacConfig {
 	}
 
 	/**
+	 * Puts every feature back to following the preset and every setting back to its default, keeping the
+	 * preset itself (and any unknown entries, which may belong to a newer version).
+	 */
+	public void resetKeepingPreset() {
+		for (Feature feature : Feature.values()) {
+			features.put(feature.key(), Toggle.PRESET);
+		}
+		calendar = new Calendar();
+		weather = new Weather();
+		visuals = new Visuals();
+		debug = new Debug();
+		resolve();
+	}
+
+	/**
 	 * Repairs anything missing or invalid, after Gson has filled in the fields.
 	 *
 	 * @return what was repaired, and whether the file should be rewritten (for example to list features
@@ -194,6 +209,14 @@ public final class AlmanacConfig {
 			return dayLengthStrength;
 		}
 
+		public void setDaysPerSeason(int days) {
+			daysPerSeason = Math.clamp(days, CalendarDate.MIN_DAYS_PER_SEASON, CalendarDate.MAX_DAYS_PER_SEASON);
+		}
+
+		public void setDayLengthStrength(double strength) {
+			dayLengthStrength = Double.isNaN(strength) ? DayLength.DEFAULT_STRENGTH : Math.clamp(strength, 0.0, DayLength.MAX_STRENGTH);
+		}
+
 		private boolean clamp(List<String> messages) {
 			boolean changed = false;
 			int days = Math.clamp(daysPerSeason, CalendarDate.MIN_DAYS_PER_SEASON, CalendarDate.MAX_DAYS_PER_SEASON);
@@ -224,6 +247,10 @@ public final class AlmanacConfig {
 			return rainFrequency;
 		}
 
+		public void setRainFrequency(double frequency) {
+			rainFrequency = Double.isNaN(frequency) ? 1.0 : Math.clamp(frequency, WeatherSchedule.MIN_RAIN_FREQUENCY, WeatherSchedule.MAX_RAIN_FREQUENCY);
+		}
+
 		private boolean clamp(List<String> messages) {
 			double min = WeatherSchedule.MIN_RAIN_FREQUENCY;
 			double max = WeatherSchedule.MAX_RAIN_FREQUENCY;
@@ -249,9 +276,8 @@ public final class AlmanacConfig {
 			return colorStrength;
 		}
 
-		/** Changes the strength for this session only (not saved). For tests. */
 		public void setColorStrength(double strength) {
-			colorStrength = Math.clamp(strength, 0.0, SeasonalTints.MAX_STRENGTH);
+			colorStrength = Double.isNaN(strength) ? SeasonalTints.DEFAULT_STRENGTH : Math.clamp(strength, 0.0, SeasonalTints.MAX_STRENGTH);
 		}
 
 		private boolean clamp(List<String> messages) {
@@ -267,10 +293,10 @@ public final class AlmanacConfig {
 
 	/** Settings for debugging tools. */
 	public static final class Debug {
-		static final int MIN_INTERVAL_SECONDS = 5;
-		static final int MAX_INTERVAL_SECONDS = 3600;
-		static final int MIN_SPIKE_MILLIS = 1;
-		static final int MAX_SPIKE_MILLIS = 10_000;
+		public static final int MIN_INTERVAL_SECONDS = 5;
+		public static final int MAX_INTERVAL_SECONDS = 3600;
+		public static final int MIN_SPIKE_MILLIS = 1;
+		public static final int MAX_SPIKE_MILLIS = 10_000;
 
 		/** How often the tick logger writes a summary. */
 		private int tickLogIntervalSeconds = 30;
@@ -283,6 +309,14 @@ public final class AlmanacConfig {
 
 		public int tickSpikeMillis() {
 			return tickSpikeMillis;
+		}
+
+		public void setTickLogIntervalSeconds(int seconds) {
+			tickLogIntervalSeconds = Math.clamp(seconds, MIN_INTERVAL_SECONDS, MAX_INTERVAL_SECONDS);
+		}
+
+		public void setTickSpikeMillis(int millis) {
+			tickSpikeMillis = Math.clamp(millis, MIN_SPIKE_MILLIS, MAX_SPIKE_MILLIS);
 		}
 
 		private boolean clamp(List<String> messages) {

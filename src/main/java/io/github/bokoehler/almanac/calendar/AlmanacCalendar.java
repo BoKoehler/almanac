@@ -64,6 +64,15 @@ public final class AlmanacCalendar {
 	}
 
 	private static void onServerStarted(MinecraftServer server) {
+		applySeasonLength(server);
+		Almanac.LOGGER.info("Calendar: {}", describe(today(server)));
+	}
+
+	/**
+	 * Brings the calendar to the configured season length, keeping the season and the share of it that
+	 * has passed. Runs when the server starts and whenever the config changes while it runs.
+	 */
+	public static void applySeasonLength(MinecraftServer server) {
 		CalendarState state = state(server);
 		int configured = Almanac.config().calendar().daysPerSeason();
 		if (state.daysPerSeason() != configured) {
@@ -72,7 +81,6 @@ public final class AlmanacCalendar {
 					state.daysPerSeason(), configured, describe(rescaled));
 			update(server, state, state.withDate(rescaled));
 		}
-		Almanac.LOGGER.info("Calendar: {}", describe(today(server)));
 	}
 
 	private static void onServerTick(MinecraftServer server) {

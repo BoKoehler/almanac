@@ -4,7 +4,7 @@ A seasons mod for Minecraft 26.3 (Fabric). One climate engine works out temperat
 
 ## Status
 
-Phase 1, tasks 1–8 of 10. The mod keeps a seasonal calendar (`/almanac date`), has its climate engine (the math for temperature, rain and daylight through the year), gives every biome a climate (`/almanac biome`), and shows the live climate wherever you stand (`/almanac here` and the F3 screen). It now decides the weather: rain comes in spells, storms mostly on summer afternoons, and the year's character makes springs wetter or summers drier. Rain turns to snow wherever Almanac's temperature is below freezing (a plains winter night, a mountain top), and jungles have a dry season. The sky follows the year: starrier winter nights, a crisper winter blue, deeper orange autumn sunsets, and firefly bushes that sing only in the warm half of the year. Summer days are long and winter days short (15.4 and 8.6 hours of daylight at the solstices), while every day still takes 20 minutes. Grass, leaves and water change colour with each biome's own seasons: oaks turn russet, birches gold and dark oaks deep red in autumn, leaves brown in winter and come back light green in spring, savanna grass greens up in the wet season, and frost pales the grass on cold nights. Next up: the in-game config screen and presets.
+Phase 1, tasks 1–9 of 10. The mod keeps a seasonal calendar (`/almanac date`), has its climate engine (the math for temperature, rain and daylight through the year), gives every biome a climate (`/almanac biome`), and shows the live climate wherever you stand (`/almanac here` and the F3 screen). It now decides the weather: rain comes in spells, storms mostly on summer afternoons, and the year's character makes springs wetter or summers drier. Rain turns to snow wherever Almanac's temperature is below freezing (a plains winter night, a mountain top), and jungles have a dry season. The sky follows the year: starrier winter nights, a crisper winter blue, deeper orange autumn sunsets, and firefly bushes that sing only in the warm half of the year. Summer days are long and winter days short (15.4 and 8.6 hours of daylight at the solstices), while every day still takes 20 minutes. Grass, leaves and water change colour with each biome's own seasons: oaks turn russet, birches gold and dark oaks deep red in autumn, leaves brown in winter and come back light green in spring, savanna grass greens up in the wet season, and frost pales the grass on cold nights. Everything can be changed in game: **Options → Almanac...** opens Almanac's settings (presets, a switch per feature, sliders), and changes apply at once. Next up: a performance check over a fast-forwarded year.
 
 ## Play-testing on your PC
 
@@ -44,6 +44,19 @@ On Windows, use `gradlew.bat runClient` instead of `./gradlew runClient`. The fi
 
 ## Config
 
+**In game:** Options → **Almanac...** (from the title screen or the pause menu). Pick a preset, click a feature to switch it (the first click always changes what happens; a third click goes back to following the preset), and move the sliders. Hover over anything for an explanation. Done or Escape saves, and in single player (or a world you opened to LAN) the changes apply at once. On someone else's server, the world settings are greyed out because the server's own config decides them; your own settings (seasonal colours) still apply.
+
+**On a server:** edit `config/almanac.json` and run `/almanac config reload` (operators) to apply it without a restart. `/almanac config` lists what is on.
+
+**Presets:**
+
+| | Scenery | Cozy (default) | Survival | Hardcore |
+| --- | --- | --- | --- | --- |
+| Seasons, day length, seasonal sky and colours, rain or snow by climate | on | on | on | on |
+| Almanac's seasonal weather plan | off (vanilla's weather) | on | on | on |
+
+Survival and Hardcore play like Cozy for now; body temperature, spoilage, ecology and harsher tuning arrive in later phases (see `docs/DESIGN.md` → "Presets").
+
 `config/almanac.json` is created on first launch:
 
 - `preset`: `SCENERY`, `COZY` (default), `SURVIVAL` or `HARDCORE`. Decides which features are on by default.
@@ -66,6 +79,7 @@ On Windows, use `gradlew.bat runClient` instead of `./gradlew runClient`. The fi
 - `/almanac here`: everything about the climate where you stand: temperature now and today's range, what it's made of, wetness, daylight, this year's character, what falls there when it rains, and the weather and wind.
 - `/almanac weather` (operators): the weather now and as planned, today's plan and what actually happened, and the plan for the next three days.
 - `/almanac fastforward <days> [seconds_per_day]` (operators): a time-lapse. The sun races across the sky and the calendar counts every day; it stops at the same time of day, `days` later. Default 2 seconds per day, fastest 1.2. `/almanac fastforward stop` stops it early.
+- `/almanac config` (operators): the preset and which features are on. `/almanac config reload` reads `config/almanac.json` again and applies it at once.
 
 **F3 screen:** press F3 + F6, search "almanac" and switch on `almanac_calendar` and `almanac_climate` to see the date, the live climate, the weather and what the seasonal colours are drawn from on the debug screen.
 
