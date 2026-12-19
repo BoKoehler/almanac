@@ -10,6 +10,14 @@ Phase 0 (setup). The mod loads on the client and on a dedicated server, writes `
 
 ### Option 1: use the built jar in your normal Minecraft
 
+GitHub builds the mod on every push. To get the jar:
+
+1. Sign in to GitHub and open the repo's **Actions** tab.
+2. Click the newest run with a green check.
+3. Under **Artifacts** at the bottom of the page, click **almanac-mod**. You get a zip; unzip it to get `almanac-<version>.jar`.
+
+Then install it:
+
 1. Install Fabric Loader for Minecraft 26.3 with the installer from https://fabricmc.net/use/installer/.
 2. Download Fabric API for 26.3 from https://modrinth.com/mod/fabric-api.
 3. Put the Fabric API jar and `almanac-<version>.jar` in your `.minecraft/mods` folder.
