@@ -32,6 +32,14 @@ public enum Feature {
 	SEASONAL_PRECIPITATION("weather.seasonal_precipitation", EnumSet.allOf(Preset.class)),
 
 	/**
+	 * Seasonal day length: the overworld clock runs slower through summer days and faster through summer
+	 * nights (the other way round in winter), so days are long in summer and short in winter while every
+	 * day keeps its 24,000 clock ticks and 24,000 game ticks. How strong is {@code calendar.dayLengthStrength}.
+	 * When off, days and nights are vanilla's.
+	 */
+	DAY_LENGTH("calendar.day_length", EnumSet.allOf(Preset.class)),
+
+	/**
 	 * The year timeline: Almanac keeps its {@code almanac:year} world clock in step with the calendar, and
 	 * timelines on that clock change the overworld's sky, light, stars, sunrises and summer-night sounds
 	 * through the year. When off, the sky stays vanilla's all year.

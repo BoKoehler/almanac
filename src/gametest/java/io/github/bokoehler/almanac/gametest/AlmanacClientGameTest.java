@@ -19,6 +19,8 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.attribute.EnvironmentAttributes;
+import net.minecraft.world.clock.ClockInstance;
+import net.minecraft.world.clock.WorldClocks;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.phys.Vec3;
@@ -27,7 +29,8 @@ import net.minecraft.world.phys.Vec3;
  * Client-side test: the server's calendar, biome climate table and climate settings reach the client,
  * on join and when they change; the client computes the same climate as the server; Almanac's F3 lines
  * draw; the client draws the rain or snow the server decides; and the client's year clock and year
- * timeline match the server's (brighter stars in winter, warmer autumn sunsets). Run with
+ * timeline match the server's (brighter stars in winter, warmer autumn sunsets); and the client's clock
+ * runs at the server's seasonal rate. Run with
  * {@code ./gradlew runClientGameTest} (needs a display; on a headless machine use {@code xvfb-run}).
  * Screenshots go to {@code build/run/clientGameTest/screenshots}.
  */
@@ -133,7 +136,21 @@ public class AlmanacClientGameTest implements FabricClientGameTest {
 			context.waitFor(client -> AlmanacCalendar.today(client.level).season() == Season.AUTUMN, 40);
 			context.waitTicks(5);
 			context.takeScreenshot("almanac-autumn-sunset");
+
+			// Seasonal day length: with time running again, a midsummer day runs the clock slower on both sides.
+			world.getServer().runCommand("almanac date set summer 9");
+			world.getServer().runCommand("time set 6000");
+			world.getServer().runCommand("gamerule advance_time true");
+			context.waitTicks(5);
+			float rateOnServer = world.getServer().computeOnServer(server -> overworldClock(server.overworld()).rate());
+			float rateOnClient = context.computeOnClient(client -> overworldClock(client.level).rate());
+			check(rateOnServer < 0.8F, "a midsummer day should run the clock slowly, at " + rateOnServer);
+			check(rateOnClient == rateOnServer, "client clock rate " + rateOnClient + " should match the server's " + rateOnServer);
 		}
+	}
+
+	private static ClockInstance overworldClock(Level level) {
+		return level.clockManager().getInstance(level.registryAccess().getOrThrow(WorldClocks.OVERWORLD));
 	}
 
 	private static long yearClockTicks(Level level) {

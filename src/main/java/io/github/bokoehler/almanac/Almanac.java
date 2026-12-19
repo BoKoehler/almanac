@@ -1,6 +1,7 @@
 package io.github.bokoehler.almanac;
 
 import io.github.bokoehler.almanac.calendar.AlmanacCalendar;
+import io.github.bokoehler.almanac.calendar.ClockRate;
 import io.github.bokoehler.almanac.calendar.YearClock;
 import io.github.bokoehler.almanac.config.AlmanacConfig;
 import io.github.bokoehler.almanac.config.ConfigIO;
@@ -35,6 +36,7 @@ public final class Almanac implements ModInitializer {
 		AlmanacCommands.register();
 		TickTimeLogger.register();
 		FastForward.register();
+		ClockRate.register();
 		YearClock.register();
 
 		String version = FabricLoader.getInstance().getModContainer(MOD_ID)

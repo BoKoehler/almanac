@@ -3,7 +3,9 @@ package io.github.bokoehler.almanac.gametest;
 import io.github.bokoehler.almanac.calendar.AlmanacCalendar;
 import io.github.bokoehler.almanac.calendar.CalendarDate;
 import io.github.bokoehler.almanac.calendar.CalendarState;
+import io.github.bokoehler.almanac.calendar.ClockRate;
 import io.github.bokoehler.almanac.calendar.DayCounter;
+import io.github.bokoehler.almanac.calendar.DayLength;
 import io.github.bokoehler.almanac.calendar.Season;
 import io.github.bokoehler.almanac.calendar.YearClock;
 import io.github.bokoehler.almanac.calendar.YearClockPosition;
@@ -41,7 +43,7 @@ import net.minecraft.world.phys.Vec3;
  *
  * <p>Tests in one batch run at the same time and share one server, so every step that changes the
  * clock, the date or the weather (including {@code /almanac fastforward} and the weather authority's
- * takeover rules and the year clock) lives in the single ordered sequence of
+ * takeover rules, the year clock and the clock's rate) lives in the single ordered sequence of
  * {@link #calendarFollowsTheClockAndCommands}.
  */
 public class CalendarGameTests {
@@ -115,7 +117,9 @@ public class CalendarGameTests {
 					long end = clocks.getInstance(overworld).totalTicks();
 					long target = start[0] + 3 * DAY;
 					helper.assertTrue(end >= target && end <= target + 5, "the clock should stop on " + target + " (same time of day), was " + end);
-					helper.assertValueEqual(clocks.getInstance(overworld).rate(), 1.0F, "clock rate after fast-forwarding");
+					helper.assertFalse(YearClockPosition.rateDiffers(clocks.getInstance(overworld).rate(), ClockRate.seasonalRate(server)),
+							"clock rate after fast-forwarding should be the normal seasonal one, " + ClockRate.seasonalRate(server)
+									+ ", was " + clocks.getInstance(overworld).rate());
 					helper.assertValueEqual(AlmanacCalendar.state(server).elapsedDays(), elapsed[0] + 6,
 							"elapsed days after three rollovers and three fast-forwarded days (setting the date doesn't count)");
 					expectYearClockInStep(helper, server, "after fast-forwarding");
@@ -218,7 +222,54 @@ public class CalendarGameTests {
 					helper.assertFalse(yearClock(server).isPaused(), "the year clock should run again with the overworld clock");
 					expectYearClockInStep(helper, server, "after /time resume");
 				})
+				// Seasonal day length: near midsummer the day half runs slow and the night half fast...
+				.thenExecute(() -> {
+					server.getCommands().performPrefixedCommand(console, "almanac date set summer 9");
+					clocks.setTotalTicks(overworld, todayAt(helper, 6_000));
+				})
+				.thenIdle(2)
+				.thenExecute(() -> {
+					expectClockRate(helper, server, 1.0F, "on a midsummer day");
+					helper.assertTrue(clocks.getInstance(overworld).rate() < 0.8F, "a midsummer day should run slow, was " + clocks.getInstance(overworld).rate());
+					expectYearClockInStep(helper, server, "on a midsummer day");
+					clocks.setTotalTicks(overworld, todayAt(helper, 18_000));
+				})
+				.thenIdle(2)
+				.thenExecute(() -> {
+					expectClockRate(helper, server, 1.0F, "on a midsummer night");
+					helper.assertTrue(clocks.getInstance(overworld).rate() > 1.35F, "a midsummer night should run fast, was " + clocks.getInstance(overworld).rate());
+					expectYearClockInStep(helper, server, "on a midsummer night");
+					// ...a speed chosen with /time rate is kept, with the day length on top...
+					server.getCommands().performPrefixedCommand(console, "time rate 2");
+				})
+				.thenIdle(2)
+				.thenExecute(() -> {
+					helper.assertValueEqual(ClockRate.baseRate(server), 2.0F, "base rate after /time rate 2");
+					expectClockRate(helper, server, 2.0F, "after /time rate 2");
+					server.getCommands().performPrefixedCommand(console, "time rate 1");
+				})
+				.thenIdle(2)
+				.thenExecute(() -> {
+					helper.assertValueEqual(ClockRate.baseRate(server), 1.0F, "base rate after /time rate 1");
+					// ...and in midwinter it is the other way round.
+					server.getCommands().performPrefixedCommand(console, "almanac date set winter 9");
+					clocks.setTotalTicks(overworld, todayAt(helper, 6_000));
+				})
+				.thenIdle(2)
+				.thenExecute(() -> {
+					expectClockRate(helper, server, 1.0F, "on a midwinter day");
+					helper.assertTrue(clocks.getInstance(overworld).rate() > 1.35F, "a midwinter day should run fast, was " + clocks.getInstance(overworld).rate());
+					expectYearClockInStep(helper, server, "on a midwinter day");
+				})
 				.thenSucceed();
+	}
+
+	/** The overworld clock runs at {@code base} times the seasonal day-length factor for today and the time of day. */
+	private static void expectClockRate(GameTestHelper helper, MinecraftServer server, float base, String when) {
+		ClockInstance clock = server.clockManager().getInstance(server.registryAccess().getOrThrow(WorldClocks.OVERWORLD));
+		float expected = (float) (base * DayLength.rateFactor(ClockRate.daylight(server), clock.totalTicks()));
+		helper.assertFalse(YearClockPosition.rateDiffers(clock.rate(), expected),
+				"overworld clock rate " + when + " should be " + expected + ", was " + clock.rate());
 	}
 
 	private static ClockInstance yearClock(MinecraftServer server) {

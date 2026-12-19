@@ -23,6 +23,9 @@ Mojang names throughout. `ResourceLocation` is now `net.minecraft.resources.Iden
 - **Clock rate:** `ServerClockManager#setRate(clock, float rate)` (what `/time rate` uses, 0.00001 to 1000), `addTicks(clock, int)`, `setPaused(clock, boolean)`; `getInstance(clock)` gives `totalTicks()`, `partialTick()`, `rate()`, `isPaused()`. Each change broadcasts the new clock state to every player and invalidates environment-attribute tick caches. A clock instance adds `rate` to a fractional `partialTick` each tick and moves `totalTicks` by the whole part, so a rate of exactly `n` moves it exactly `n` ticks. The rate is saved with the world (`ServerClockManager` is `SavedData`).
 - `ServerClockManager.tick()` only advances clocks while the overworld's `GameRules.ADVANCE_TIME` is on (`server.overworld().getGameRules()`; `MinecraftServer#getGlobalGameRules()` is deprecated and returns the same). The GameTest server uses default game rules, so time runs there.
 - `Level#getOverworldClockTime()` works in every dimension (clocks are server-wide).
+- **What a client sees of a clock** (`ServerClockInstance#packNetworkState`): total ticks, partial tick, and the rate, sent as **0 while the clock is paused or `advance_time` is off**. So with time frozen a client reads rate 0 even though the server's `rate()` is unchanged; compare rates only while time runs.
+- `/time rate <float>` reports "Clock <id> will now advance at <rate>x normal rate"; there is no `/time query` for a rate (queries are `time`, a timeline's ticks and its `repetition`), which is why `/almanac date` prints the clock's speed.
+- **Almanac owns the overworld clock's rate** (task 7): `calendar/ClockRate` is the only code that calls `setRate` on it (fast-forward goes through it). A rate it didn't set is taken as the player's chosen base rate.
 
 ## Timelines
 

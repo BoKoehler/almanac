@@ -4,7 +4,7 @@ A seasons mod for Minecraft 26.3 (Fabric). One climate engine works out temperat
 
 ## Status
 
-Phase 1, tasks 1–6 of 10. The mod keeps a seasonal calendar (`/almanac date`), has its climate engine (the math for temperature, rain and daylight through the year), gives every biome a climate (`/almanac biome`), and shows the live climate wherever you stand (`/almanac here` and the F3 screen). It now decides the weather: rain comes in spells, storms mostly on summer afternoons, and the year's character makes springs wetter or summers drier. Rain turns to snow wherever Almanac's temperature is below freezing (a plains winter night, a mountain top), and jungles have a dry season. The sky follows the year: starrier winter nights, a crisper winter blue, deeper orange autumn sunsets, and firefly bushes that sing only in the warm half of the year. Next up: longer summer days and shorter winter ones.
+Phase 1, tasks 1–7 of 10. The mod keeps a seasonal calendar (`/almanac date`), has its climate engine (the math for temperature, rain and daylight through the year), gives every biome a climate (`/almanac biome`), and shows the live climate wherever you stand (`/almanac here` and the F3 screen). It now decides the weather: rain comes in spells, storms mostly on summer afternoons, and the year's character makes springs wetter or summers drier. Rain turns to snow wherever Almanac's temperature is below freezing (a plains winter night, a mountain top), and jungles have a dry season. The sky follows the year: starrier winter nights, a crisper winter blue, deeper orange autumn sunsets, and firefly bushes that sing only in the warm half of the year. Summer days are long and winter days short (15.4 and 8.6 hours of daylight at the solstices), while every day still takes 20 minutes. Next up: seasonal grass and leaf colours.
 
 ## Play-testing on your PC
 
@@ -49,6 +49,7 @@ On Windows, use `gradlew.bat runClient` instead of `./gradlew runClient`. The fi
 - `preset`: `SCENERY`, `COZY` (default), `SURVIVAL` or `HARDCORE`. Decides which features are on by default.
 - `features`: one entry per feature, set to `preset` (follow the preset), `on` or `off`.
 - `calendar.daysPerSeason`: how many days each season lasts (default 28, 3 to 120). Changing it keeps the current season and how far through it you are.
+- `calendar.dayLengthStrength`: how much day length changes with the seasons: 0 vanilla, 1 like 45° latitude (8.6 hours of daylight at midwinter, 15.4 at midsummer; the default), up to 1.5. The feature `calendar.day_length` turns it off.
 - `weather.rainFrequency`: how often it rains compared with normal (default 1, about as often as vanilla; 0 never, up to 3).
 - Weather features: `weather.schedule` (Almanac decides the weather; off means vanilla's random weather) and `weather.seasonal_precipitation` (rain or snow by Almanac's temperature).
 - `visuals.year_timeline`: the seasonal sky, sunlight, stars, sunsets and firefly song. Off means vanilla's sky all year.
@@ -56,7 +57,7 @@ On Windows, use `gradlew.bat runClient` instead of `./gradlew runClient`. The fi
 
 ## Commands
 
-- `/almanac date`: shows the season, sub-season (early, mid, late), day and year.
+- `/almanac date`: shows the season, sub-season (early, mid, late), day and year, and today's hours of daylight and night.
 - `/almanac date set <spring|summer|autumn|winter> [day]` (operators): jumps to that season of the current year.
 - `/almanac date add <days>` (operators): moves the calendar forward.
 - `/almanac biome [biome]`: shows a biome's climate profile (zone, yearly mean, seasonal swing, day/night range, moisture); without a biome, the one you're standing in.
@@ -67,6 +68,8 @@ On Windows, use `gradlew.bat runClient` instead of `./gradlew runClient`. The fi
 **F3 screen:** press F3 + F6, search "almanac" and switch on `almanac_calendar` and `almanac_climate` to see the date, the live climate and the weather on the debug screen.
 
 **Year clock:** `/time of almanac:year query almanac:year` shows where the `almanac:year` clock, which drives the seasonal sky, stands in the year. Almanac keeps it in step with the date, so setting it by hand is undone at once; use `/almanac date` instead.
+
+**Day length:** `/time rate` still works: Almanac keeps the speed you choose and adds the seasonal day length on top (`/time rate 1` is normal speed). `/almanac fastforward` goes back to that speed when it ends.
 
 **Weather:** `/weather` still works. Almanac steps back until it runs out, then goes back to its plan; sleeping through rain keeps the rest of the morning dry. The `advance_weather` game rule stops Almanac's weather as it stops vanilla's. Deserts, savannas and badlands never get rain, as in vanilla.
 

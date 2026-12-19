@@ -8,17 +8,19 @@ import com.mojang.brigadier.context.CommandContext;
 import io.github.bokoehler.almanac.Almanac;
 import io.github.bokoehler.almanac.calendar.AlmanacCalendar;
 import io.github.bokoehler.almanac.calendar.CalendarDate;
+import io.github.bokoehler.almanac.calendar.ClockRate;
+import io.github.bokoehler.almanac.calendar.DayLength;
 import io.github.bokoehler.almanac.calendar.Season;
+import io.github.bokoehler.almanac.climate.ClimateProfile;
+import io.github.bokoehler.almanac.climate.ClimateZone;
 import io.github.bokoehler.almanac.config.Feature;
 import io.github.bokoehler.almanac.debug.ClimateReport;
 import io.github.bokoehler.almanac.debug.FastForward;
-import io.github.bokoehler.almanac.debug.WeatherReport;
 import io.github.bokoehler.almanac.debug.FastForwardSpeed;
-import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
-import io.github.bokoehler.almanac.climate.ClimateProfile;
-import io.github.bokoehler.almanac.climate.ClimateZone;
+import io.github.bokoehler.almanac.debug.WeatherReport;
 import io.github.bokoehler.almanac.world.BiomeClimateTable;
 import io.github.bokoehler.almanac.world.BiomeClimates;
+import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -27,8 +29,9 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.world.clock.WorldClocks;
 import net.minecraft.world.level.biome.Biome;
-
 import java.util.Locale;
 
 /**
@@ -179,6 +182,7 @@ public final class AlmanacCommands {
 			source.sendSuccess(() -> Component.translatableWithFallback("commands.almanac.date.paused",
 					"Seasons are paused: calendar.advance_seasons is off in config/almanac.json."), false);
 		}
+		source.sendSuccess(() -> daylightLine(source.getServer()), false);
 		return (int) today.day();
 	}
 
@@ -207,6 +211,23 @@ public final class AlmanacCommands {
 	}
 
 	/** "Early Spring, day 3 of 28, year 1", translated where the client has Almanac's language files. */
+	/** Today's hours of daylight and of night (the seasonal day length), as {@code /almanac date} shows them. */
+	static Component daylightLine(MinecraftServer server) {
+		if (!Almanac.config().isEnabled(Feature.DAY_LENGTH)) {
+			return Component.translatableWithFallback("commands.almanac.date.daylight_off",
+					"Days and nights are 12 hours each all year: calendar.day_length is off in config/almanac.json.");
+		}
+		double hours = DayLength.hours(ClockRate.daylight(server));
+		float speed = server.clockManager().getInstance(server.registryAccess().getOrThrow(WorldClocks.OVERWORLD)).rate();
+		return Component.translatableWithFallback("commands.almanac.date.daylight",
+				"Daylight today: %s hours, night %s hours (the clock runs at %s× now)",
+				oneDecimal(hours), oneDecimal(24.0 - hours), String.format(Locale.ROOT, "%.2f", speed));
+	}
+
+	private static String oneDecimal(double value) {
+		return String.format(Locale.ROOT, "%.1f", value);
+	}
+
 	public static Component dateLine(CalendarDate date) {
 		Component season = Component.translatableWithFallback("almanac.season." + date.season().id(), date.season().englishName());
 		Component part = Component.translatableWithFallback("almanac.subseason." + date.subSeason().id(),

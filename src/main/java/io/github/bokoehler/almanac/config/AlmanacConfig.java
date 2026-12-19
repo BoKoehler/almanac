@@ -1,6 +1,7 @@
 package io.github.bokoehler.almanac.config;
 
 import io.github.bokoehler.almanac.calendar.CalendarDate;
+import io.github.bokoehler.almanac.calendar.DayLength;
 import io.github.bokoehler.almanac.climate.WeatherSchedule;
 
 import java.util.ArrayList;
@@ -167,19 +168,35 @@ public final class AlmanacConfig {
 	public static final class Calendar {
 		/** Days in each season; a year is four seasons. Changing it in an existing world keeps the season. */
 		private int daysPerSeason = CalendarDate.DEFAULT_DAYS_PER_SEASON;
+		/**
+		 * How strongly day length changes with the seasons: 0 vanilla (12 hours of daylight all year), 1 like
+		 * 45° latitude (8.6 hours at midwinter, 15.4 at midsummer), up to 1.5.
+		 */
+		private double dayLengthStrength = DayLength.DEFAULT_STRENGTH;
 
 		public int daysPerSeason() {
 			return daysPerSeason;
 		}
 
+		public double dayLengthStrength() {
+			return dayLengthStrength;
+		}
+
 		private boolean clamp(List<String> messages) {
+			boolean changed = false;
 			int days = Math.clamp(daysPerSeason, CalendarDate.MIN_DAYS_PER_SEASON, CalendarDate.MAX_DAYS_PER_SEASON);
-			if (days == daysPerSeason) {
-				return false;
+			if (days != daysPerSeason) {
+				messages.add("calendar.daysPerSeason must be " + CalendarDate.MIN_DAYS_PER_SEASON + "–" + CalendarDate.MAX_DAYS_PER_SEASON + "; using " + days + ".");
+				daysPerSeason = days;
+				changed = true;
 			}
-			messages.add("calendar.daysPerSeason must be " + CalendarDate.MIN_DAYS_PER_SEASON + "–" + CalendarDate.MAX_DAYS_PER_SEASON + "; using " + days + ".");
-			daysPerSeason = days;
-			return true;
+			double strength = Double.isNaN(dayLengthStrength) ? DayLength.DEFAULT_STRENGTH : Math.clamp(dayLengthStrength, 0.0, DayLength.MAX_STRENGTH);
+			if (strength != dayLengthStrength) {
+				messages.add("calendar.dayLengthStrength must be 0–" + DayLength.MAX_STRENGTH + "; using " + strength + ".");
+				dayLengthStrength = strength;
+				changed = true;
+			}
+			return changed;
 		}
 	}
 

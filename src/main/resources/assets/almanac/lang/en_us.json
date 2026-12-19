@@ -8,6 +8,8 @@
 	"almanac.subseason.late": "Late %s",
 	"almanac.date": "%s, day %s of %s, year %s",
 	"commands.almanac.date.paused": "Seasons are paused: calendar.advance_seasons is off in config/almanac.json.",
+	"commands.almanac.date.daylight": "Daylight today: %s hours, night %s hours (the clock runs at %s× now)",
+	"commands.almanac.date.daylight_off": "Days and nights are 12 hours each all year: calendar.day_length is off in config/almanac.json.",
 	"commands.almanac.date.day_too_large": "A season has %s days in this world.",
 	"commands.almanac.date.set": "The date is now %s",
 	"commands.almanac.date.add": "Moved the calendar forward %s days. The date is now %s",
