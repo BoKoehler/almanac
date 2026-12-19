@@ -32,19 +32,33 @@ public enum PrecipitationRegime {
 
 	private final DoubleUnaryOperator shape;
 	private final double mean;
+	private final double typical;
 
 	PrecipitationRegime(DoubleUnaryOperator shape) {
 		this.shape = shape;
 		double sum = 0.0;
+		double logSum = 0.0;
 		for (int i = 0; i < SAMPLES; i++) {
-			sum += shape.applyAsDouble((i + 0.5) / SAMPLES);
+			double value = shape.applyAsDouble((i + 0.5) / SAMPLES);
+			sum += value;
+			logSum += StrictMath.log(Math.max(value, 1.0e-4));
 		}
 		this.mean = sum / SAMPLES;
+		this.typical = StrictMath.exp(logSum / SAMPLES) / mean;
 	}
 
 	/** How wet this moment of the year is compared with the yearly average (1). Never negative. */
 	public double factor(double yearFraction) {
 		return shape.applyAsDouble(YearCycle.wrap(yearFraction)) / mean;
+	}
+
+	/**
+	 * The {@link #factor} of a typical day: the geometric mean over the year, which is below 1 when most
+	 * of the rain falls in a short wet season. Vanilla's colours show a place as it usually looks, so
+	 * seasonal colours treat this as normal, not the yearly average.
+	 */
+	public double typicalFactor() {
+		return typical;
 	}
 
 	private static double cos(double fraction) {

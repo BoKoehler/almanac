@@ -4,7 +4,7 @@ A seasons mod for Minecraft 26.3 (Fabric). One climate engine works out temperat
 
 ## Status
 
-Phase 1, tasks 1–7 of 10. The mod keeps a seasonal calendar (`/almanac date`), has its climate engine (the math for temperature, rain and daylight through the year), gives every biome a climate (`/almanac biome`), and shows the live climate wherever you stand (`/almanac here` and the F3 screen). It now decides the weather: rain comes in spells, storms mostly on summer afternoons, and the year's character makes springs wetter or summers drier. Rain turns to snow wherever Almanac's temperature is below freezing (a plains winter night, a mountain top), and jungles have a dry season. The sky follows the year: starrier winter nights, a crisper winter blue, deeper orange autumn sunsets, and firefly bushes that sing only in the warm half of the year. Summer days are long and winter days short (15.4 and 8.6 hours of daylight at the solstices), while every day still takes 20 minutes. Next up: seasonal grass and leaf colours.
+Phase 1, tasks 1–8 of 10. The mod keeps a seasonal calendar (`/almanac date`), has its climate engine (the math for temperature, rain and daylight through the year), gives every biome a climate (`/almanac biome`), and shows the live climate wherever you stand (`/almanac here` and the F3 screen). It now decides the weather: rain comes in spells, storms mostly on summer afternoons, and the year's character makes springs wetter or summers drier. Rain turns to snow wherever Almanac's temperature is below freezing (a plains winter night, a mountain top), and jungles have a dry season. The sky follows the year: starrier winter nights, a crisper winter blue, deeper orange autumn sunsets, and firefly bushes that sing only in the warm half of the year. Summer days are long and winter days short (15.4 and 8.6 hours of daylight at the solstices), while every day still takes 20 minutes. Grass, leaves and water change colour with each biome's own seasons: oaks turn russet, birches gold and dark oaks deep red in autumn, leaves brown in winter and come back light green in spring, savanna grass greens up in the wet season, and frost pales the grass on cold nights. Next up: the in-game config screen and presets.
 
 ## Play-testing on your PC
 
@@ -53,6 +53,8 @@ On Windows, use `gradlew.bat runClient` instead of `./gradlew runClient`. The fi
 - `weather.rainFrequency`: how often it rains compared with normal (default 1, about as often as vanilla; 0 never, up to 3).
 - Weather features: `weather.schedule` (Almanac decides the weather; off means vanilla's random weather) and `weather.seasonal_precipitation` (rain or snow by Almanac's temperature).
 - `visuals.year_timeline`: the seasonal sky, sunlight, stars, sunsets and firefly song. Off means vanilla's sky all year.
+- `visuals.seasonal_colors`: seasonal grass, leaf and water colours. Each player's own file decides, also on a server; off means vanilla's colours.
+- `visuals.colorStrength`: how strong the seasonal colours are: 0 vanilla, 1 the default, up to 1.5 for more vivid autumns.
 - `debug`: settings for debugging tools. Turn on `debug.tick_logger` to log server tick times every `tickLogIntervalSeconds`.
 
 ## Commands
@@ -65,7 +67,7 @@ On Windows, use `gradlew.bat runClient` instead of `./gradlew runClient`. The fi
 - `/almanac weather` (operators): the weather now and as planned, today's plan and what actually happened, and the plan for the next three days.
 - `/almanac fastforward <days> [seconds_per_day]` (operators): a time-lapse. The sun races across the sky and the calendar counts every day; it stops at the same time of day, `days` later. Default 2 seconds per day, fastest 1.2. `/almanac fastforward stop` stops it early.
 
-**F3 screen:** press F3 + F6, search "almanac" and switch on `almanac_calendar` and `almanac_climate` to see the date, the live climate and the weather on the debug screen.
+**F3 screen:** press F3 + F6, search "almanac" and switch on `almanac_calendar` and `almanac_climate` to see the date, the live climate, the weather and what the seasonal colours are drawn from on the debug screen.
 
 **Year clock:** `/time of almanac:year query almanac:year` shows where the `almanac:year` clock, which drives the seasonal sky, stands in the year. Almanac keeps it in step with the date, so setting it by hand is undone at once; use `/almanac date` instead.
 

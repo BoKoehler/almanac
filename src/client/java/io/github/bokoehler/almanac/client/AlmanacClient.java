@@ -9,6 +9,7 @@ public final class AlmanacClient implements ClientModInitializer {
 	public void onInitializeClient() {
 		ClientBiomeClimates.register();
 		AlmanacDebugEntries.register();
+		SeasonalColors.register();
 		Almanac.LOGGER.info("Almanac client initialized");
 	}
 }

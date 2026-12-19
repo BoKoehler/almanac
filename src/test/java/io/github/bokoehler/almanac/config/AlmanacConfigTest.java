@@ -106,6 +106,23 @@ class AlmanacConfigTest {
 	}
 
 	@Test
+	void seasonalColoursAreOnInEveryPresetAndTheirStrengthIsClamped() throws IOException {
+		for (Preset preset : Preset.values()) {
+			AlmanacConfig config = new AlmanacConfig();
+			config.setPreset(preset);
+			assertTrue(config.isEnabled(Feature.SEASONAL_COLORS), preset::name);
+		}
+		assertEquals(1.0, AlmanacConfig.defaults().visuals().colorStrength());
+
+		Path path = dir.resolve("almanac.json");
+		Files.writeString(path, "{ \"visuals\": { \"colorStrength\": 7 } }");
+		ConfigIO.Result result = ConfigIO.loadOrCreate(path);
+		assertEquals(1.5, result.config().visuals().colorStrength());
+		assertEquals(1, result.messages().size(), () -> result.messages().toString());
+		assertTrue(Files.readString(path).contains("\"colorStrength\": 1.5"));
+	}
+
+	@Test
 	void featuresMissingFromAnOlderFileAreAddedToIt() throws IOException {
 		Path path = dir.resolve("almanac.json");
 		Files.writeString(path, "{ \"preset\": \"SCENERY\" }");

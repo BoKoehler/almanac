@@ -146,7 +146,14 @@ From `net.minecraft.world.level.biome.Biome`:
 
 ## Client: colours, HUD, F3
 
-- **Block tints:** vanilla `net.minecraft.client.color.block.BlockColors` uses `BlockTintSource` layers. Fabric: `BlockColorRegistry.register(List<BlockTintSource>, Block...)` or `register(BlockTintsFactory, Block...)`, and both may override vanilla. `ColorResolverRegistry.register(ColorResolver)` adds biome colour resolvers. Not yet read in detail.
+- **Block tints (verified in task 8):**
+  - Vanilla `net.minecraft.client.color.block.BlockColors` maps each block to a `List<BlockTintSource>` (one per tint index). `BlockTintSource` has `color(BlockState)` (in hand), `colorInWorld(BlockState, BlockAndTintGetter, BlockPos)` (defaults to `color`), `colorAsTerrainParticle(...)` (defaults to `colorInWorld`) and `relevantProperties()`. `BlockAndTintGetter` is `net.minecraft.client.renderer.block.BlockAndTintGetter` in 26.3.
+  - `BlockColors.createDefault()`: grass (`BlockTintSources.grass()`) for fern, short grass, potted fern and bush; `doubleTallGrass()` (reads the lower half) for tall grass and large fern; `grassBlock()` (particles untinted) for grass blocks; a blank layer plus grass for pink petals and wildflowers; `sugarCane()`; constants for spruce (`-10380959`) and birch (`-8345771`) leaves; `foliage()` (in hand `-12012264`) for oak, jungle, acacia, dark oak and mangrove leaves and vines; `dryFoliage()` for leaf litter; `water()` for water cauldrons; `waterParticles()` for water and bubble columns.
+  - The biome tints go through `BlockAndTintGetter.getBlockTint(pos, ColorResolver)`; `ColorResolver` is `int getColor(Biome, double x, double z)`. Vanilla's are `BiomeColors.GRASS_COLOR_RESOLVER` (`Biome::getGrassColor`), `FOLIAGE_COLOR_RESOLVER`, `DRY_FOLIAGE_COLOR_RESOLVER` and `WATER_COLOR_RESOLVER`.
+  - `ClientLevel` keeps a `BlockTintCache` per resolver (per block position, 256 chunks); `calculateBlockTint` averages the resolver over a (2r+1)² square, r = the biome blend option. `clearTintCaches()` empties all of them, Fabric's custom ones included.
+  - Fabric: `BlockColorRegistry.register(List<BlockTintSource>, Block...)` may override vanilla (applied when `BlockColors.createDefault` returns). `ColorResolverRegistry.register(ColorResolver)` must run during client init: each `ClientLevel` creates caches for the registered resolvers when it is built, and an unregistered resolver throws.
+- **Water rendering (verified in task 8):** fluids draw through `FluidModel` (`still`, `flowing`, `overlay` materials and a `BlockTintSource`); vanilla's water model in `FluidStateModelSet` uses `block/water_still`, `block/water_flow`, `block/water_overlay` and `BlockTintSources.water()`. Fabric's `FluidRenderingRegistry.register(Fluid still, Fluid flow, FluidModel.Unbaked)` replaces a fluid's model (baked in Fabric's `FluidStateModelSet.bake` wrapper). `Material` is `net.minecraft.client.resources.model.sprite.Material`.
+- **Rebuilding chunk meshes (verified in task 8):** `Minecraft.levelExtractor` (public) is a `LevelExtractor` with `setSectionDirty(x, y, z)`, `setSectionRangeDirty(minX, minY, minZ, maxX, maxY, maxZ)` and `allChanged()` (clears tint caches and rebuilds everything). Whether a client chunk is loaded: `level.getChunkSource().getChunk(x, z, ChunkStatus.FULL, false) != null` (`ClientLevel.hasChunk` always returns true). Not yet checked with Sodium, which replaces the chunk renderer.
 - **HUD:** Fabric `HudElementRegistry` and `VanillaHudElements`.
 - **World rendering:** Fabric `LevelRenderEvents`, `LevelExtractionEvents`.
 - **F3 lines:** vanilla `net.minecraft.client.gui.components.debug.DebugScreenEntries.register(Identifier, DebugScreenEntry)`, made public by Fabric's transitive access wideners.
@@ -191,4 +198,4 @@ Set up and verified Dec 2026 (Loom 1.20.2 `FabricApiTesting`, Fabric API `fabric
 
 - Whether a custom world clock (`almanac:year`) ticks on its own like the vanilla ones (it should, since `ServerClockManager.init` creates an instance for every registry entry) and how it is saved.
 - How a custom world clock is saved (see above).
-- Block tint sources for grass and foliage in detail, and how chunk re-meshing is triggered.
+- How Sodium (once it has a 26.3 build) handles custom colour resolvers and `LevelExtractor.setSectionRangeDirty`.

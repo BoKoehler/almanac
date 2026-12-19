@@ -4,6 +4,7 @@ import io.github.bokoehler.almanac.Almanac;
 import io.github.bokoehler.almanac.calendar.AlmanacCalendar;
 import io.github.bokoehler.almanac.calendar.CalendarDate;
 import io.github.bokoehler.almanac.climate.ClimateBreakdown;
+import io.github.bokoehler.almanac.climate.TintSeason;
 import io.github.bokoehler.almanac.climate.Wind;
 import io.github.bokoehler.almanac.climate.YearTrait;
 import io.github.bokoehler.almanac.climate.YearVariation;
@@ -82,6 +83,13 @@ final class AlmanacDebugEntries {
 			Wind wind = WeatherForecast.wind(level);
 			displayer.addLine(String.format(Locale.ROOT, "Weather: %s, when it rains here: %s · wind from %s, %s (%.2f)",
 					weather, falls, wind.compassPoint().toUpperCase(Locale.ROOT), wind.force().id(), wind.strength()));
+			TintSeason colours = SeasonalColors.palette().season(level.getBiome(camera.blockPosition()));
+			if (colours != null) {
+				CalendarDate paletteDate = SeasonalColors.palette().date();
+				displayer.addLine(String.format(Locale.ROOT, "Colours: warmth %.2f %s, dormancy %.2f, wet %+.2f, frost %.2f (day %d)",
+						colours.warmth(), colours.cooling() >= 0.5 ? "cooling" : "warming", colours.deciduous(), colours.wetness(),
+						colours.frost(), paletteDate == null ? 0 : paletteDate.dayOfYear() + 1));
+			}
 		}
 	}
 }

@@ -73,7 +73,7 @@ public final class ClimateModel {
 	 * comes in the calendar's winter. (Only planet mode, a later feature, uses southern latitudes. Year
 	 * traits there follow the local seasons but keep the calendar's year number.)
 	 */
-	private static double localYearFraction(ClimateProfile profile, double yearFraction) {
+	public static double localYearFraction(ClimateProfile profile, double yearFraction) {
 		return profile.southern() ? YearCycle.otherHemisphere(yearFraction) : YearCycle.wrap(yearFraction);
 	}
 }

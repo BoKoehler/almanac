@@ -2,6 +2,7 @@ package io.github.bokoehler.almanac.config;
 
 import io.github.bokoehler.almanac.calendar.CalendarDate;
 import io.github.bokoehler.almanac.calendar.DayLength;
+import io.github.bokoehler.almanac.climate.SeasonalTints;
 import io.github.bokoehler.almanac.climate.WeatherSchedule;
 
 import java.util.ArrayList;
@@ -25,6 +26,7 @@ public final class AlmanacConfig {
 	private Map<String, Toggle> features = new LinkedHashMap<>();
 	private Calendar calendar = new Calendar();
 	private Weather weather = new Weather();
+	private Visuals visuals = new Visuals();
 	private Debug debug = new Debug();
 
 	/** Resolved on/off state per feature, indexed by ordinal. Not saved. */
@@ -52,6 +54,10 @@ public final class AlmanacConfig {
 
 	public Weather weather() {
 		return weather;
+	}
+
+	public Visuals visuals() {
+		return visuals;
 	}
 
 	public Debug debug() {
@@ -130,6 +136,12 @@ public final class AlmanacConfig {
 			changed = true;
 		}
 		changed |= weather.clamp(messages);
+
+		if (visuals == null) {
+			visuals = new Visuals();
+			changed = true;
+		}
+		changed |= visuals.clamp(messages);
 
 		if (debug == null) {
 			debug = new Debug();
@@ -221,6 +233,34 @@ public final class AlmanacConfig {
 			}
 			messages.add("weather.rainFrequency must be " + min + "–" + max + "; using " + frequency + ".");
 			rainFrequency = frequency;
+			return true;
+		}
+	}
+
+	/** Settings for what players see. Each player's own file decides, also on a server. */
+	public static final class Visuals {
+		/**
+		 * How strong seasonal grass, leaf and water colours are: 0 vanilla colours, 1 as designed, up to
+		 * 1.5 for more vivid autumns.
+		 */
+		private double colorStrength = SeasonalTints.DEFAULT_STRENGTH;
+
+		public double colorStrength() {
+			return colorStrength;
+		}
+
+		/** Changes the strength for this session only (not saved). For tests. */
+		public void setColorStrength(double strength) {
+			colorStrength = Math.clamp(strength, 0.0, SeasonalTints.MAX_STRENGTH);
+		}
+
+		private boolean clamp(List<String> messages) {
+			double strength = Double.isNaN(colorStrength) ? SeasonalTints.DEFAULT_STRENGTH : Math.clamp(colorStrength, 0.0, SeasonalTints.MAX_STRENGTH);
+			if (strength == colorStrength) {
+				return false;
+			}
+			messages.add("visuals.colorStrength must be 0–" + SeasonalTints.MAX_STRENGTH + "; using " + strength + ".");
+			colorStrength = strength;
 			return true;
 		}
 	}

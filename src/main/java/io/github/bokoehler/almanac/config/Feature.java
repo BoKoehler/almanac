@@ -46,6 +46,8 @@ public enum Feature {
 	 */
 	YEAR_TIMELINE("visuals.year_timeline", EnumSet.allOf(Preset.class)),
 
+	SEASONAL_COLORS("visuals.seasonal_colors", EnumSet.allOf(Preset.class)),
+
 	/** Logs average and worst server tick times at a fixed interval. A debugging aid, off in every preset. */
 	TICK_LOGGER("debug.tick_logger", EnumSet.noneOf(Preset.class));
 
