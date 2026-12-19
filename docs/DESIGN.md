@@ -609,11 +609,11 @@ almanac/
 ### Phase 0 tasks: setup and verification
 
 1. **Docs.** Apply the review decisions to this doc and `CLAUDE.md`. *(Done.)*
-2. **Project skeleton.** Builds and loads on the client and a dedicated server, mod ID `almanac`, split client and common sources. *(Done: verified on a dedicated server; the client still needs a check on a PC.)*
+2. **Project skeleton.** Builds and loads on the client and a dedicated server, mod ID `almanac`, split client and common sources. *(Done: verified on a dedicated server and on the client.)*
 3. **Config skeleton.** JSON config file with a preset and per-feature overrides. Every later feature adds its toggle here. *(Done.)*
 4. **Tick-time logger.** Optional debug logging of average and worst server tick times, so every feature can be checked for spikes from the start. *(Done.)*
 5. **Test setup.** JUnit for the pure climate code *(done)*; GameTest setup for server logic *(to do, with the calendar task; Loom’s test runs need the Minecraft EULA accepted in `build.gradle`)*.
-6. **API notes.** Run `./gradlew genSources` and write `docs/API_NOTES.md`: verified 26.3 classes and methods for environment attributes, world clocks, timelines, data attachments, colour providers, render and HUD events, commands, biome temperature, weather and GameTest. Check it before reading the source, and add to it whenever something new is verified.
+6. **API notes.** Run `./gradlew genSources` and write `docs/API_NOTES.md`: verified 26.3 classes and methods for environment attributes, world clocks, timelines, data attachments, colour providers, render and HUD events, commands, biome temperature, weather and GameTest. Check it before reading the source, and add to it whenever something new is verified. *(Done: first pass covers what Phase 1 needs.)*
 
 ### Phase 1 tasks, in order
 

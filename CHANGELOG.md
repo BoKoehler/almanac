@@ -8,4 +8,5 @@
 - Config file `config/almanac.json`: a preset plus a `preset`/`on`/`off` switch per feature. Bad values are repaired with a clear log message; a broken file falls back to defaults and is left in place to fix. Features added in later versions are added to older files automatically.
 - Optional tick-time logger (`debug.tick_logger`): logs average and worst server tick times and counts spikes.
 - Unit tests with JUnit.
+- `docs/API_NOTES.md`: verified 26.3 APIs for clocks, timelines, environment attributes, biome temperature, weather, attachments, events, commands, colours, F3 and GameTest.
 - GitHub Actions build: every push builds and tests the mod and offers the jar as a download.

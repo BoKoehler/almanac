@@ -1,0 +1,105 @@
+# API notes (Minecraft 26.3, Fabric API 0.170.0+26.3)
+
+Facts checked against the decompiled 26.3 source (`./gradlew genSources`) and the Fabric API source jars. Check here before reading the source, and add to it whenever you verify something new. Each entry names the class it came from. "Not verified" means nobody has read the source for it yet.
+
+Mojang names throughout. `ResourceLocation` is now `net.minecraft.resources.Identifier` (`Identifier.fromNamespaceAndPath(ns, path)`, `Identifier.withDefaultNamespace(path)`).
+
+## Time and world clocks
+
+- **Clocks are a data registry:** `Registries.WORLD_CLOCK`, JSON under `data/<ns>/world_clock/<name>.json`. Vanilla has `minecraft:overworld` and `minecraft:the_end`, both `{}`. Key: `net.minecraft.world.clock.WorldClocks.OVERWORLD`.
+- **One manager for all clocks:** `net.minecraft.world.clock.ServerClockManager` (a `SavedData`, id `minecraft:world_clocks`). Get it with `server.clockManager()` or `serverLevel.clockManager()`.
+  - Every clock ticks each server tick when the `GameRules.ADVANCE_TIME` gamerule (`advance_time`, formerly `doDaylightCycle`) is on: `partialTick += rate`, whole ticks go into `totalTicks`.
+  - `setTotalTicks(clock, ticks)`, `addTicks(clock, int)`, `setRate(clock, float)`, `setPaused(clock, boolean)` and `moveToTimeMarker(clock, markerKey)` exist. **Each call broadcasts a `ClientboundSetTimePacket` to every player and invalidates every level's attribute tick cache**, so call them on events (a day rollover), never every tick.
+  - Rate and paused state are saved and synced to clients (`ClockNetworkState`), so day length through `setRate` needs no extra networking.
+- **Reading time:** `Level#getOverworldClockTime()` (overworld clock total ticks, works on both sides) and `Level#getDefaultClockTime()` (the level's own `dimension_type.default_clock`). `getDayTime()` is gone. A day is still 24,000 clock ticks.
+- **Sleeping:** `ServerLevel` (around line 377) calls `clockManager().moveToTimeMarker(defaultClock, ClockTimeMarkers.WAKE_UP_FROM_SLEEP)`. The marker is at tick 0 of the 24,000-tick `minecraft:day` timeline, so sleeping always moves the clock **forward** to the next day boundary.
+- **`/time` command** (`TimeCommand`, permission `Commands.LEVEL_GAMEMASTERS`) works on any clock via `/time of <clock> ...`:
+  - `/time set <ticks>` → `setTotalTicks` (absolute; can move backward).
+  - `/time set day|noon|night|midnight` → `moveToTimeMarker`, which always moves **forward** to the next occurrence (`ClockTimeMarker#resolveTimeToMoveTo`).
+  - `/time add`, `/time pause|resume`, `/time rate <float>`, `/time query time`.
+- **Almanac consequence:** detect day rollovers from `getOverworldClockTime() / 24000`. Forward crossings (natural, sleep, `/time set day`) count as one day; backward jumps (`/time set 0`) count as none.
+
+## Timelines
+
+- **Data registry** `Registries.TIMELINE`, JSON under `data/<ns>/timeline/`. Vanilla: `day`, `moon`, `early_game`, `villager_schedule`.
+- **Format** (from `data/minecraft/timeline/day.json`): `"clock": "minecraft:overworld"`, optional `"period_ticks": 24000`, optional `"time_markers": { "<id>": ticks or {"ticks": n, "show_in_commands": true} }`, and `"tracks": { "<attribute id>": { "keyframes": [{"ticks": n, "value": v}, ...], "ease": "constant"|..., "modifier": "or"|"and"|"maximum"|... } }`.
+- **Which timelines apply:** `dimension_type.timelines`. The overworld uses the tag `#minecraft:in_overworld` (`universal`, `day`, `moon`, `early_game`); the Nether and End use `#minecraft:in_nether` / `#minecraft:in_end` (both contain `#minecraft:universal`). **Add Almanac's year timeline to `data/minecraft/tags/timeline/in_overworld.json` (append, `"replace": false`) instead of overriding the dimension type.**
+- A timeline can bind to any clock, including a custom `almanac:year` clock.
+
+## Environment attributes
+
+- **Registry:** `BuiltInRegistries.ENVIRONMENT_ATTRIBUTE` (`Registries.ENVIRONMENT_ATTRIBUTE`), filled by `EnvironmentAttributes.bootstrap` with `Registry.register(...)`. It is a normal built-in registry, so **a mod can register its own attributes** during init (not yet tried).
+- **Evaluation:** `net.minecraft.world.attribute.EnvironmentAttributeSystem`. Layers per attribute, applied in order:
+  1. dimension constants (`dimension_type.attributes`),
+  2. biome positional layer (biome `attributes`, blended spatially),
+  3. timeline time-based layers (`dimension_type.timelines`, sampled from their clocks),
+  4. weather layers (`WeatherAttributes.addBuiltinLayers`) where the level has weather.
+- **Layer kinds:** `EnvironmentAttributeLayer.Constant`, `.TimeBased` (`applyTimeBased(value, cacheTickId)`), `.Positional`. Builder methods: `addConstantLayer`, `addTimeBasedLayer`, `addPositionalLayer`, `addTimelineLayer`.
+- **Where systems are built:**
+  - `ServerLevel` constructor: `EnvironmentAttributeSystem.builder().addDefaultLayers(this).build()`.
+  - `ClientLevel`: `addEnvironmentAttributeLayers(builder)`, which calls `addDefaultLayers(this)` and then adds lightning-flash layers for `SKY_COLOR` and `SKY_LIGHT_FACTOR`.
+  - `WorldGenRegion`: `addStaticLayers` only, with no timelines or weather. This is safe for worldgen threads.
+- **Cleanest hook for Almanac's code-side layer:** a mixin at the tail of the private static `EnvironmentAttributeSystem.addDynamicLayers(Builder, Level)`. It runs for both server and client levels and never for `WorldGenRegion`. Not built yet; log it in `MIXINS.md` when it is.
+- **Reading:** `level.environmentAttributes()`, then `getDimensionValue(attr)` or `getValue(attr, Vec3, interpolator)`. `invalidateTickCache()` clears the per-tick cache.
+- **Loot tables:** `EnvironmentAttributeCheck` (predicate) and `EnvironmentAttributeProvider` / `EnvironmentAttributeValue` (number providers) exist.
+
+## Biome temperature and precipitation
+
+From `net.minecraft.world.level.biome.Biome`:
+
+- `getPrecipitationAt(pos, seaLevel)` → NONE if `!hasPrecipitation()`, otherwise SNOW if `coldEnoughToSnow`, else RAIN.
+- `warmEnoughToRain(pos, seaLevel)` = `getTemperature(pos, seaLevel) >= 0.15F`. `coldEnoughToSnow` is its negation.
+- `shouldFreeze(level, pos[, checkNeighbors])`: not warm enough to rain, block light < 10, water source; with neighbors, needs at least one non-water side.
+- `shouldSnow(level, pos)`: precipitation is SNOW, block light < 10, air or snow, and snow can survive.
+- **The private `getTemperature(pos, seaLevel)` caches per position in a `ThreadLocal` map of 1,024 entries per biome that is never cleared.** A seasonal offset must be applied after this cache (for example by modifying the value inside `warmEnoughToRain` and `shouldMeltFrozenOceanIcebergSlightly`), or results go stale.
+- `getHeightAdjustedTemperature`: base temperature through the temperature modifier, then cooling above `seaLevel + 17` with noise.
+- Public: `getBaseTemperature()`, `hasPrecipitation()`, `getGrassColor(x, z)`, `getFoliageColor()`, `getDryFoliageColor()`, `getWaterColor()`.
+- **Downfall is not public:** `climateSettings` is private, and so is `ClimateSettings.downfall`. Biome classification (Phase 1 Task 3) needs an accessor mixin or a class tweaker.
+
+## Weather
+
+- Weather state lives in `net.minecraft.world.level.saveddata.WeatherData` (server-wide): `server.getWeatherData()` and `serverLevel.getWeatherData()`.
+- `MinecraftServer#setWeatherParameters(clearTime, rainTime, raining, thundering)` is what `/weather` uses (not yet read in detail).
+- `ServerLevel#advanceWeatherCycle()` (private) runs vanilla's random weather when `GameRules.ADVANCE_WEATHER` (`advance_weather`) is on. `resetWeatherCycle()` is public.
+- `Level#isRainingAt(pos)` and `ServerLevel#tickPrecipitation(pos)` (snow layers and ice during precipitation) exist; not yet read in detail.
+
+## Saved data and attachments
+
+- **Vanilla `SavedData`:** `record SavedDataType<T extends SavedData>(Identifier id, Supplier<T> constructor, Codec<T> codec, DataFixTypes dataFixType)`. Load with `server.getDataStorage().computeIfAbsent(TYPE)`; call `setDirty()` after changes.
+- **Fabric data attachments** (`net.fabricmc.fabric.api.attachment.v1`):
+  - Targets: `Entity`, `BlockEntity`, `ServerLevel`, `ChunkAccess`, and **`GlobalAttachments`** (server-wide; `server.globalAttachments()` on the server, `level.globalAttachments()` on either side).
+  - Register: `AttachmentRegistry.create(id, builder -> builder.persistent(codec).initializer(supplier).syncWith(streamCodec, AttachmentSyncPredicate.all()))`. `createPersistent(id, codec)` and `createDefaulted(id, supplier)` are shortcuts.
+  - Sync predicates: `all()`, `targetOnly()`, `allButTarget()`. Global attachments are sent to each player on join (`AttachmentSync`) and again on every `setAttached`.
+  - Prefer immutable values (records) and replace them with `setAttached`. For chunk targets that hold mutable data, call `chunk.markUnsaved()` yourself.
+  - Global attachments are saved through a `SavedData` that the API registers on `MinecraftServer`.
+
+## Fabric events and commands
+
+- **Lifecycle:** `ServerLifecycleEvents` (`SERVER_STARTING`, `SERVER_STARTED`, `SERVER_STOPPING`, `SERVER_STOPPED`, `SYNC_DATA_PACK_CONTENTS`, `START/END_DATA_PACK_RELOAD`, `BEFORE_SAVE`, `AFTER_SAVE`).
+- **Ticks:** `ServerTickEvents` (`START/END_SERVER_TICK`, `START/END_LEVEL_TICK`). Client: `ClientTickEvents`, `ClientLevelEvents`, `ClientLifecycleEvents`, `ClientChunkEvents`. Server: `ServerLevelEvents`, `ServerChunkEvents`, `ServerEntityEvents`. The old "World" names are now "Level".
+- **Commands:** `CommandRegistrationCallback.EVENT.register((dispatcher, buildContext, selection) -> ...)` with `Commands.literal(...)`.
+  - Permission: `.requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))`; `Commands.LEVEL_ALL` always passes.
+  - Feedback: `source.sendSuccess(() -> component, broadcastToOps)`, `source.sendFailure(component)`.
+  - `Component.translatableWithFallback(key, fallback, args...)` shows readable English on a dedicated server console, which has no language files.
+- **Networking:** `PayloadTypeRegistry.clientboundPlay()` / `serverboundPlay()` (and configuration variants), `.register(type, streamCodec)`.
+- **Codecs:** `ByteBufCodecs.VAR_INT`, `VAR_LONG`, `INT`, `LONG`, `BOOL`; `StreamCodec.composite(...)`.
+
+## Client: colours, HUD, F3
+
+- **Block tints:** vanilla `net.minecraft.client.color.block.BlockColors` uses `BlockTintSource` layers. Fabric: `BlockColorRegistry.register(List<BlockTintSource>, Block...)` or `register(BlockTintsFactory, Block...)`, and both may override vanilla. `ColorResolverRegistry.register(ColorResolver)` adds biome colour resolvers. Not yet read in detail.
+- **HUD:** Fabric `HudElementRegistry` and `VanillaHudElements`.
+- **World rendering:** Fabric `LevelRenderEvents`, `LevelExtractionEvents`.
+- **F3 lines:** vanilla `net.minecraft.client.gui.components.debug.DebugScreenEntries.register(Identifier, DebugScreenEntry)`, made public by Fabric's transitive access wideners.
+  - `DebugScreenEntry#display(DebugScreenDisplayer, @Nullable Level serverOrClientLevel, @Nullable LevelChunk clientChunk, @Nullable LevelChunk serverChunk)`; the displayer has `addLine`, `addPriorityLine` and `addToGroup`.
+  - New entries can be switched on in the debug options screen; they are probably off by default (not yet checked).
+
+## GameTest
+
+- Fabric: annotation `net.fabricmc.fabric.api.gametest.v1.GameTest`, entrypoint `fabric-gametest`. Loom: `fabricApi { configureTests { ... } }` creates server and client gametest runs. Running them needs `eula = true` there, which means accepting the Minecraft EULA.
+
+## Not verified yet
+
+- Whether a custom world clock (`almanac:year`) ticks on its own like the vanilla ones (it should, since `ServerClockManager.init` creates an instance for every registry entry) and how it is saved.
+- Vanilla snow and ice placement in `ServerLevel#tickPrecipitation` and where to switch it off.
+- How `/weather` and sleeping change `WeatherData`.
+- Block tint sources for grass and foliage in detail, and how chunk re-meshing is triggered.
