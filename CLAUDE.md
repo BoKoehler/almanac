@@ -68,6 +68,7 @@ society/   events/   content/  config/  debug/  client/ (client source set)
 ## Workflow
 - One task at a time. Plan briefly, implement, run `./gradlew build` (it runs the unit tests), then commit with a short entry in `CHANGELOG.md`.
 - Test on `runServer` and `runClient` before calling a task done. Server logic gets GameTests in `src/gametest` (they run in `./gradlew build`); client behaviour and visuals get client GameTests with screenshots (`./gradlew runClientGameTest`).
+- Cloud sessions: use the `almanac` environment, whose setup script installs Java 25 in `/opt/jdk25` plus Xvfb and Mesa's software Vulkan driver. The system `java` is older, so run `export JAVA_HOME=/opt/jdk25` before `./gradlew`.
 - Cloud sessions have no display: run client GameTests with `tools/client-tests-headless.sh` (Xvfb plus Mesa's software Vulkan driver) and look at the screenshots. Then push and ask the user to check the client on their PC, especially with Sodium.
 - GameTests in the same batch run at the same time on one server: anything that changes the clock, the calendar or the config goes in one ordered sequence.
 - Mark finished tasks in the task lists in `docs/DESIGN.md`, so the next session knows where to resume.
