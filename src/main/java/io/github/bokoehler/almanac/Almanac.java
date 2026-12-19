@@ -4,8 +4,10 @@ import io.github.bokoehler.almanac.calendar.AlmanacCalendar;
 import io.github.bokoehler.almanac.config.AlmanacConfig;
 import io.github.bokoehler.almanac.config.ConfigIO;
 import io.github.bokoehler.almanac.content.AlmanacCommands;
+import io.github.bokoehler.almanac.debug.FastForward;
 import io.github.bokoehler.almanac.debug.TickTimeLogger;
 import io.github.bokoehler.almanac.world.BiomeClimates;
+import io.github.bokoehler.almanac.world.WorldClimate;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.resources.Identifier;
@@ -26,8 +28,10 @@ public final class Almanac implements ModInitializer {
 		reloadConfig();
 		AlmanacCalendar.register();
 		BiomeClimates.register();
+		WorldClimate.register();
 		AlmanacCommands.register();
 		TickTimeLogger.register();
+		FastForward.register();
 
 		String version = FabricLoader.getInstance().getModContainer(MOD_ID)
 				.map(mod -> mod.getMetadata().getVersion().getFriendlyString())

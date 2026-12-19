@@ -29,11 +29,27 @@ public final class ClimateModel {
 	 */
 	public static ClimateSample sample(ClimateProfile profile, YearVariation variation, long year, double yearFraction,
 			double dayFraction, double y, double cloudiness) {
+		return breakdown(profile, variation, year, yearFraction, dayFraction, y, cloudiness).sample();
+	}
+
+	/** The same as {@link #sample}, with every part kept separate. */
+	public static ClimateBreakdown breakdown(ClimateProfile profile, YearVariation variation, long year, double yearFraction,
+			double dayFraction, double y, double cloudiness) {
+		double local = localYearFraction(profile, yearFraction);
+		double clouds = Double.isNaN(cloudiness) ? 0.0 : Math.clamp(cloudiness, 0.0, 1.0);
 		double daylight = Daylight.dayLength(profile.latitude(), yearFraction);
-		double temperature = dailyMean(profile, variation, year, yearFraction)
-				+ DiurnalCycle.offset(dayFraction, profile.diurnalRange(), cloudiness, daylight)
-				+ Altitude.offset(y);
-		return new ClimateSample(temperature, moisture(profile, variation, year, yearFraction), daylight);
+		return new ClimateBreakdown(
+				profile,
+				local,
+				profile.meanTemperature(),
+				SeasonalCurve.anomaly(local, profile.seasonalAmplitude(), profile.seasonalLag()),
+				variation.temperatureDelta(year, local, profile.personalitySensitivity()),
+				DiurnalCycle.offset(dayFraction, profile.diurnalRange(), clouds, daylight),
+				Altitude.offset(y),
+				profile.zone().precipitation().factor(local),
+				variation.moistureFactor(year, local),
+				daylight,
+				clouds);
 	}
 
 	/** The day's mean temperature at or below y=80, in °C, before time of day and altitude. */

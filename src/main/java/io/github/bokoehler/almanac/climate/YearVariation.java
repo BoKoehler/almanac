@@ -1,5 +1,9 @@
 package io.github.bokoehler.almanac.climate;
 
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+
 /**
  * What makes each year different: the year's personality traits plus a gentle, smooth wobble that gives
  * every season of every year its own slightly warmer or cooler, wetter or drier character.
@@ -30,6 +34,35 @@ public record YearVariation(long climateSeed, double strength) {
 
 	public YearPersonality personality(long year) {
 		return YearPersonality.roll(climateSeed, year);
+	}
+
+	/**
+	 * The traits affecting this moment, strongest first, with how strongly (0 to 1) each applies now. A
+	 * winter trait from last year still shows in early spring.
+	 */
+	public List<ActiveTrait> activeTraits(long year, double yearFraction) {
+		List<ActiveTrait> active = new ArrayList<>();
+		if (strength == 0.0) {
+			return active;
+		}
+		for (YearTrait trait : personality(year).traits()) {
+			double now = trait.strength(yearFraction);
+			if (now > 0.0) {
+				active.add(new ActiveTrait(trait, now));
+			}
+		}
+		for (YearTrait trait : personality(year - 1).traits()) {
+			double now = trait.strength(yearFraction + 1.0);
+			if (now > 0.0) {
+				active.add(new ActiveTrait(trait, now));
+			}
+		}
+		active.sort(Comparator.comparingDouble(ActiveTrait::strength).reversed());
+		return active;
+	}
+
+	/** A year trait and how strongly it applies at one moment. */
+	public record ActiveTrait(YearTrait trait, double strength) {
 	}
 
 	/**

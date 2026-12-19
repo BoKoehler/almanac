@@ -1,6 +1,7 @@
 package io.github.bokoehler.almanac.content;
 
 import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.arguments.DoubleArgumentType;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
@@ -9,6 +10,9 @@ import io.github.bokoehler.almanac.calendar.AlmanacCalendar;
 import io.github.bokoehler.almanac.calendar.CalendarDate;
 import io.github.bokoehler.almanac.calendar.Season;
 import io.github.bokoehler.almanac.config.Feature;
+import io.github.bokoehler.almanac.debug.ClimateReport;
+import io.github.bokoehler.almanac.debug.FastForward;
+import io.github.bokoehler.almanac.debug.FastForwardSpeed;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import io.github.bokoehler.almanac.climate.ClimateProfile;
 import io.github.bokoehler.almanac.climate.ClimateZone;
@@ -34,6 +38,9 @@ import java.util.Locale;
  *   <li>{@code /almanac date set <season> [day]}: jump to a day of a season in the current year (operators).</li>
  *   <li>{@code /almanac date add <days>}: move the calendar forward (operators).</li>
  *   <li>{@code /almanac biome [biome]}: the climate profile of a biome, or of the biome you're in (anyone).</li>
+ *   <li>{@code /almanac here}: every part of the climate where you stand (anyone).</li>
+ *   <li>{@code /almanac fastforward <days> [seconds_per_day]} and {@code /almanac fastforward stop}: a
+ *       time-lapse of the overworld clock (operators).</li>
  * </ul>
  */
 public final class AlmanacCommands {
@@ -68,7 +75,58 @@ public final class AlmanacCommands {
 						.executes(context -> queryBiome(context,
 								context.getSource().getLevel().getBiome(BlockPos.containing(context.getSource().getPosition()))))
 						.then(Commands.argument("biome", ResourceArgument.resource(buildContext, Registries.BIOME))
-								.executes(context -> queryBiome(context, ResourceArgument.getResource(context, "biome", Registries.BIOME))))));
+								.executes(context -> queryBiome(context, ResourceArgument.getResource(context, "biome", Registries.BIOME)))))
+				.then(Commands.literal("here")
+						.executes(AlmanacCommands::here))
+				.then(Commands.literal("fastforward")
+						.requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+						.then(Commands.literal("stop")
+								.executes(AlmanacCommands::stopFastForward))
+						.then(Commands.argument("days", IntegerArgumentType.integer(1, FastForward.MAX_DAYS))
+								.executes(context -> fastForward(context, IntegerArgumentType.getInteger(context, "days"),
+										FastForwardSpeed.DEFAULT_SECONDS_PER_DAY))
+								.then(Commands.argument("seconds_per_day", DoubleArgumentType.doubleArg(
+												FastForwardSpeed.MIN_SECONDS_PER_DAY, FastForwardSpeed.MAX_SECONDS_PER_DAY))
+										.executes(context -> fastForward(context, IntegerArgumentType.getInteger(context, "days"),
+												DoubleArgumentType.getDouble(context, "seconds_per_day")))))));
+	}
+
+	private static int here(CommandContext<CommandSourceStack> context) {
+		CommandSourceStack source = context.getSource();
+		BlockPos pos = BlockPos.containing(source.getPosition());
+		for (Component line : ClimateReport.lines(source.getLevel(), pos)) {
+			source.sendSuccess(() -> line, false);
+		}
+		return 1;
+	}
+
+	private static int fastForward(CommandContext<CommandSourceStack> context, int days, double secondsPerDay) {
+		CommandSourceStack source = context.getSource();
+		switch (FastForward.start(source, days, secondsPerDay)) {
+			case STARTED -> {
+				source.sendSuccess(() -> Component.translatableWithFallback("commands.almanac.fastforward.started",
+						"Fast-forwarding %s days at %s seconds per day. Stop with /almanac fastforward stop.",
+						days, String.format(Locale.ROOT, "%.1f", secondsPerDay)), true);
+				return days;
+			}
+			case ALREADY_RUNNING -> source.sendFailure(Component.translatableWithFallback("commands.almanac.fastforward.running",
+					"A fast-forward is already running. Stop it first with /almanac fastforward stop."));
+			case TIME_FROZEN -> source.sendFailure(Component.translatableWithFallback("commands.almanac.fastforward.frozen",
+					"Time is frozen in this world (the advance_time game rule is off), so there is nothing to speed up."));
+		}
+		return 0;
+	}
+
+	private static int stopFastForward(CommandContext<CommandSourceStack> context) {
+		CommandSourceStack source = context.getSource();
+		if (!FastForward.stop(source.getServer())) {
+			source.sendFailure(Component.translatableWithFallback("commands.almanac.fastforward.not_running",
+					"No fast-forward is running."));
+			return 0;
+		}
+		source.sendSuccess(() -> Component.translatableWithFallback("commands.almanac.fastforward.stopped",
+				"Fast-forward stopped. The date is now %s", dateLine(AlmanacCalendar.today(source.getServer()))), true);
+		return 1;
 	}
 
 	private static int queryBiome(CommandContext<CommandSourceStack> context, Holder<Biome> biome) {

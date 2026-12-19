@@ -20,6 +20,10 @@ Mojang names throughout. `ResourceLocation` is now `net.minecraft.resources.Iden
 - **Almanac consequence:** detect day rollovers from `getOverworldClockTime() / 24000`. Forward crossings (natural, sleep, `/time add`) count as one day, however many days they skip; backward jumps (`/time set 0`) count as none. Verified on a dedicated server (Dec 2026): `/time set day` before tick 1000 of a day stays in the same day, so it only advances the calendar when it crosses a day boundary (for example `/time set night` then `/time set day`).
 - **Global attachments:** `server.globalAttachments()` holds the calendar; it persists with the world and survived a server restart in testing.
 
+- **Clock rate:** `ServerClockManager#setRate(clock, float rate)` (what `/time rate` uses, 0.00001 to 1000), `addTicks(clock, int)`, `setPaused(clock, boolean)`; `getInstance(clock)` gives `totalTicks()`, `partialTick()`, `rate()`, `isPaused()`. Each change broadcasts the new clock state to every player and invalidates environment-attribute tick caches. A clock instance adds `rate` to a fractional `partialTick` each tick and moves `totalTicks` by the whole part, so a rate of exactly `n` moves it exactly `n` ticks. The rate is saved with the world (`ServerClockManager` is `SavedData`).
+- `ServerClockManager.tick()` only advances clocks while the overworld's `GameRules.ADVANCE_TIME` is on (`server.overworld().getGameRules()`; `MinecraftServer#getGlobalGameRules()` is deprecated and returns the same). The GameTest server uses default game rules, so time runs there.
+- `Level#getOverworldClockTime()` works in every dimension (clocks are server-wide).
+
 ## Timelines
 
 - **Data registry** `Registries.TIMELINE`, JSON under `data/<ns>/timeline/`. Vanilla: `day`, `moon`, `early_game`, `villager_schedule`.
@@ -75,12 +79,19 @@ From `net.minecraft.world.level.biome.Biome`:
 - `pack.mcmeta` in 26.3: `{"pack": {"description": ..., "min_format": 121, "max_format": 121}}`. Data pack format 121, resource pack format 97.1 (from the client jar's `version.json`). `pack_format` and `supported_formats` are still read for old packs.
 - New folders in `world/datapacks` are enabled automatically at server start ("Found new data pack ..., loading it automatically").
 
+## Biome lookups
+
+- `LevelReader.getNoiseBiome` (behind `level.getBiome(pos)`) asks for the chunk with `load = false` and, if it isn't loaded, falls back to `getUncachedNoiseBiome`, which computes the biome from the biome source. So `getBiome` never loads or generates a chunk, though an unloaded position costs a biome-source evaluation.
+- `Biome#getPrecipitationAt(pos, seaLevel)` is public; `Level#getSeaLevel()`.
+
 ## Weather
 
 - Weather state lives in `net.minecraft.world.level.saveddata.WeatherData` (server-wide): `server.getWeatherData()` and `serverLevel.getWeatherData()`.
 - `MinecraftServer#setWeatherParameters(clearTime, rainTime, raining, thundering)` is what `/weather` uses (not yet read in detail).
 - `ServerLevel#advanceWeatherCycle()` (private) runs vanilla's random weather when `GameRules.ADVANCE_WEATHER` (`advance_weather`) is on. `resetWeatherCycle()` is public.
 - `Level#isRainingAt(pos)` and `ServerLevel#tickPrecipitation(pos)` (snow layers and ice during precipitation) exist; not yet read in detail.
+
+- `Level#getRainLevel(partialTick)` and `getThunderLevel(partialTick)` (0 to 1) work on both sides; `isRaining()` is rain level above 0.2.
 
 ## Saved data and attachments
 
@@ -138,6 +149,19 @@ Set up and verified Dec 2026 (Loom 1.20.2 `FabricApiTesting`, Fabric API `fabric
 - **Without a screen (cloud sessions, CI):** the 26.3 client tries OpenGL first, then Vulkan.
   - Under Xvfb the OpenGL backend fails with "Couldn't find matching GLX visual": `GlBackend` asks SDL for an sRGB-capable framebuffer (`SDL_GL_SetAttribute(22, 1)`), and none of Xvfb's 80 GLX visuals is sRGB-capable. Forcing a visual with `SDL_VIDEO_X11_VISUALID` only moves the failure to "Could not create GL context".
   - **Vulkan through Mesa's software driver (lavapipe, package `mesa-vulkan-drivers`) works**: set `VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json` and run under `xvfb-run`. `tools/client-tests-headless.sh` does this.
+
+## F3 debug entries (verified)
+
+- `DebugScreenEntries.register(Identifier, DebugScreenEntry)`; the entry implements `display(DebugScreenDisplayer, @Nullable Level serverOrClientLevel, @Nullable LevelChunk clientChunk, @Nullable LevelChunk serverChunk)` and calls `displayer.addLine(String)`. `isAllowed(reducedDebugInfo)` hides it under reduced debug info by default.
+- Entries outside the default profile start as `NEVER`. Players switch them on in the debug options screen (`keyDebugDebugOptions`, F3 + F6), which lists each entry by its identifier's path, so name entries `almanac_...`. Enabled entries are drawn sorted by id.
+- In a client GameTest: `client.debugEntries.setStatus(id, DebugScreenEntryStatus.ALWAYS_ON)` and `client.debugEntries.setOverlayVisible(true)`.
+- The F3 font draws `°`.
+
+## Players and commands (verified)
+
+- `ServerPlayer#sendOverlayMessage(Component)` shows text above the hotbar; `hasDisconnected()`. `CommandSourceStack#getPlayer()` is null for the console.
+- `CommandDispatcher#execute(command, source)` returns the command's result (throws `CommandSyntaxException`); `Commands#performPrefixedCommand(source, command)` returns nothing and reports errors to the source.
+- Brigadier `DoubleArgumentType.doubleArg(min, max)`.
 
 ## Not verified yet
 

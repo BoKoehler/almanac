@@ -5,6 +5,8 @@ import io.github.bokoehler.almanac.calendar.CalendarDate;
 import io.github.bokoehler.almanac.calendar.CalendarState;
 import io.github.bokoehler.almanac.calendar.DayCounter;
 import io.github.bokoehler.almanac.calendar.Season;
+import io.github.bokoehler.almanac.debug.FastForward;
+import io.github.bokoehler.almanac.debug.FastForwardSpeed;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
@@ -23,18 +25,20 @@ import net.minecraft.world.clock.WorldClocks;
  * {@code ./gradlew build}).
  *
  * <p>Tests in one batch run at the same time and share one server, so every step that changes the
- * clock or the date lives in the single ordered sequence of {@link #calendarFollowsTheClockAndCommands}.
+ * clock or the date (including {@code /almanac fastforward}) lives in the single ordered sequence of
+ * {@link #calendarFollowsTheClockAndCommands}.
  */
 public class CalendarGameTests {
 	private static final long DAY = DayCounter.TICKS_PER_DAY;
 
-	@GameTest(maxTicks = 100)
+	@GameTest(maxTicks = 300)
 	public void calendarFollowsTheClockAndCommands(GameTestHelper helper) {
 		MinecraftServer server = helper.getLevel().getServer();
 		ServerClockManager clocks = server.clockManager();
 		Holder<WorldClock> overworld = server.registryAccess().getOrThrow(WorldClocks.OVERWORLD);
 		CommandSourceStack console = server.createCommandSourceStack().withSuppressedOutput();
 		long[] day = new long[1];
+		long[] start = new long[1];
 
 		helper.startSequence()
 				// The day counter: one day per forward rollover, however far the clock jumps.
@@ -71,6 +75,22 @@ public class CalendarGameTests {
 					helper.assertValueEqual(later.season(), Season.SPRING, "season one season after winter");
 					helper.assertValueEqual(later.year(), date.year() + 1, "year after passing the end of winter");
 					helper.assertValueEqual(later.dayOfSeason(), 5, "day of season after adding a whole season");
+				})
+				// /almanac fastforward: three days at top speed, ending at the same time of day at the old rate.
+				.thenExecute(() -> {
+					day[0] = AlmanacCalendar.today(server).day();
+					start[0] = clocks.getInstance(overworld).totalTicks();
+					server.getCommands().performPrefixedCommand(console, "almanac fastforward 3 1.2");
+					helper.assertTrue(FastForward.isRunning(), "a fast-forward should be running");
+					helper.assertValueEqual(clocks.getInstance(overworld).rate(), FastForwardSpeed.MAX_RATE, "clock rate while fast-forwarding");
+				})
+				.thenWaitUntil(() -> helper.assertFalse(FastForward.isRunning(), "the fast-forward should have finished"))
+				.thenExecute(() -> {
+					expectDay(helper, server, day[0] + 3, "after fast-forwarding three days");
+					long end = clocks.getInstance(overworld).totalTicks();
+					long target = start[0] + 3 * DAY;
+					helper.assertTrue(end >= target && end <= target + 5, "the clock should stop on " + target + " (same time of day), was " + end);
+					helper.assertValueEqual(clocks.getInstance(overworld).rate(), 1.0F, "clock rate after fast-forwarding");
 				})
 				.thenSucceed();
 	}

@@ -8,6 +8,7 @@ public final class AlmanacClient implements ClientModInitializer {
 	@Override
 	public void onInitializeClient() {
 		ClientBiomeClimates.register();
+		AlmanacDebugEntries.register();
 		Almanac.LOGGER.info("Almanac client initialized");
 	}
 }

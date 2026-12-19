@@ -9,7 +9,8 @@
   "entrypoints": {
     "fabric-gametest": [
       "io.github.bokoehler.almanac.gametest.CalendarGameTests",
-      "io.github.bokoehler.almanac.gametest.BiomeClimateGameTests"
+      "io.github.bokoehler.almanac.gametest.BiomeClimateGameTests",
+      "io.github.bokoehler.almanac.gametest.DebugToolGameTests"
     ],
     "fabric-client-gametest": [
       "io.github.bokoehler.almanac.gametest.AlmanacClientGameTest"

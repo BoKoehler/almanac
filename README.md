@@ -4,7 +4,7 @@ A seasons mod for Minecraft 26.3 (Fabric). One climate engine works out temperat
 
 ## Status
 
-Phase 1, tasks 1–3 of 10. The mod keeps a seasonal calendar (`/almanac date`), has its climate engine (the math for temperature, rain and daylight through the year), and gives every biome a climate (`/almanac biome`), but nothing in the world changes with the season yet. Next up: debug tools that show the live climate wherever you stand.
+Phase 1, tasks 1–4 of 10. The mod keeps a seasonal calendar (`/almanac date`), has its climate engine (the math for temperature, rain and daylight through the year), gives every biome a climate (`/almanac biome`), and shows the live climate wherever you stand (`/almanac here` and the F3 screen). Nothing in the world changes with the season yet. Next up: the weather authority, which decides each day's weather and makes rain turn to snow in the cold.
 
 ## Play-testing on your PC
 
@@ -57,6 +57,10 @@ On Windows, use `gradlew.bat runClient` instead of `./gradlew runClient`. The fi
 - `/almanac date set <spring|summer|autumn|winter> [day]` (operators): jumps to that season of the current year.
 - `/almanac date add <days>` (operators): moves the calendar forward.
 - `/almanac biome [biome]`: shows a biome's climate profile (zone, yearly mean, seasonal swing, day/night range, moisture); without a biome, the one you're standing in.
+- `/almanac here`: everything about the climate where you stand: temperature now and today's range, what it's made of, wetness, daylight, this year's character, and rain or snow.
+- `/almanac fastforward <days> [seconds_per_day]` (operators): a time-lapse. The sun races across the sky and the calendar counts every day; it stops at the same time of day, `days` later. Default 2 seconds per day, fastest 1.2. `/almanac fastforward stop` stops it early.
+
+**F3 screen:** press F3 + F6, search "almanac" and switch on `almanac_calendar` and `almanac_climate` to see the date and the live climate on the debug screen.
 
 One calendar day passes each time the overworld rolls over to a new day. Sleeping, or skipping time forward with `/time`, counts as one day. Setting the time backward never changes the date.
 
