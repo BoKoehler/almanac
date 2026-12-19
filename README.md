@@ -1,0 +1,46 @@
+# Almanac
+
+A seasons mod for Minecraft 26.3 (Fabric). One climate engine works out temperature, moisture, wind and daylight everywhere, and weather, snow, ice, plants, animals and survival all react to it. Work in progress: the design and roadmap are in [`docs/DESIGN.md`](docs/DESIGN.md).
+
+## Status
+
+Phase 0 (setup). The mod loads on the client and on a dedicated server, writes `config/almanac.json`, and has an optional tick-time logger. There are no seasonal features yet.
+
+## Play-testing on your PC
+
+### Option 1: use the built jar in your normal Minecraft
+
+1. Install Fabric Loader for Minecraft 26.3 with the installer from https://fabricmc.net/use/installer/.
+2. Download Fabric API for 26.3 from https://modrinth.com/mod/fabric-api.
+3. Put the Fabric API jar and `almanac-<version>.jar` in your `.minecraft/mods` folder.
+4. Start the Fabric 26.3 profile in the Minecraft launcher.
+
+The same two jars go in the `mods` folder of a Fabric 26.3 server.
+
+### Option 2: run from source
+
+Needs a Java 25 JDK (for example Temurin from https://adoptium.net) and Git.
+
+```bash
+git clone https://github.com/bokoehler/almanac.git
+cd almanac
+./gradlew runClient
+```
+
+On Windows, use `gradlew.bat runClient` instead of `./gradlew runClient`. The first run downloads Minecraft and takes a few minutes. Other useful tasks:
+
+- `./gradlew build` builds the jar into `build/libs/` and runs the tests.
+- `./gradlew runServer` starts a dedicated server in `run/` (accept the Minecraft EULA in `run/eula.txt` first).
+- `./gradlew genSources` decompiles Minecraft so you (or Claude Code) can read the vanilla source.
+
+## Config
+
+`config/almanac.json` is created on first launch:
+
+- `preset`: `SCENERY`, `COZY` (default), `SURVIVAL` or `HARDCORE`. Decides which features are on by default.
+- `features`: one entry per feature, set to `preset` (follow the preset), `on` or `off`.
+- `debug`: settings for debugging tools. Turn on `debug.tick_logger` to log server tick times every `tickLogIntervalSeconds`.
+
+## Working on it with Claude Code
+
+Open the folder in Claude Code and say: *"Read CLAUDE.md and docs/DESIGN.md, then start the next task."*

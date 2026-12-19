@@ -1,0 +1,10 @@
+# Changelog
+
+## Unreleased
+
+### Phase 0: setup
+- Design review applied to `docs/DESIGN.md` and `CLAUDE.md`: a new *Review decisions* section, the missing roadmap phases, and a Phase 0 task list.
+- Project skeleton for Minecraft 26.3 on Fabric (Loader 0.20.1, Fabric API 0.170.0+26.3, Loom 1.20.2, Gradle 9.9.4, Java 25), with split client and common sources and mod ID `almanac`. Loads on a dedicated server.
+- Config file `config/almanac.json`: a preset plus a `preset`/`on`/`off` switch per feature. Bad values are repaired with a clear log message; a broken file falls back to defaults and is left in place to fix. Features added in later versions are added to older files automatically.
+- Optional tick-time logger (`debug.tick_logger`): logs average and worst server tick times and counts spikes.
+- Unit tests with JUnit.
