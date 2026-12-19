@@ -4,6 +4,7 @@ import io.github.bokoehler.almanac.Almanac;
 import io.github.bokoehler.almanac.calendar.AlmanacCalendar;
 import io.github.bokoehler.almanac.calendar.CalendarDate;
 import io.github.bokoehler.almanac.calendar.Season;
+import io.github.bokoehler.almanac.calendar.YearClock;
 import io.github.bokoehler.almanac.climate.ClimateBreakdown;
 import io.github.bokoehler.almanac.world.BiomeClimateTable;
 import io.github.bokoehler.almanac.world.BiomeClimates;
@@ -15,13 +16,18 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.minecraft.client.gui.components.debug.DebugScreenEntryStatus;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.attribute.EnvironmentAttributes;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.biome.Biome;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * Client-side test: the server's calendar, biome climate table and climate settings reach the client,
  * on join and when they change; the client computes the same climate as the server; Almanac's F3 lines
- * draw; and the client draws the rain or snow the server decides. Run with
+ * draw; the client draws the rain or snow the server decides; and the client's year clock and year
+ * timeline match the server's (brighter stars in winter, warmer autumn sunsets). Run with
  * {@code ./gradlew runClientGameTest} (needs a display; on a headless machine use {@code xvfb-run}).
  * Screenshots go to {@code build/run/clientGameTest/screenshots}.
  */
@@ -92,7 +98,59 @@ public class AlmanacClientGameTest implements FabricClientGameTest {
 			context.waitTicks(20);
 			context.takeScreenshot("almanac-snow");
 			context.runOnClient(client -> client.debugEntries.setOverlayVisible(false));
+
+			// The year timeline. The client's year clock reads what the server's does (time is frozen)...
+			long yearOnServer = world.getServer().computeOnServer(server -> yearClockTicks(server.overworld()));
+			long yearOnClient = context.computeOnClient(client -> yearClockTicks(client.level));
+			check(yearOnClient == yearOnServer, "client year clock " + yearOnClient + " should match the server's " + yearOnServer);
+			check(context.computeOnClient(client -> WorldClimate.yearTimelineActive(client.level)), "the year timeline should be on for the client");
+
+			// ...winter stars are brighter than summer stars, on both sides alike...
+			world.getServer().runCommand("weather clear");
+			world.getServer().runCommand("time set 18000");
+			world.getServer().runCommand("tp @a ~ ~ ~ 0 -70");
+			context.waitFor(client -> client.level.getRainLevel(1.0F) == 0.0F, 300);
+			context.waitTicks(5);
+			float winterStars = starsOnClient(context);
+			float winterStarsOnServer = starsOnServer(world, context);
+			check(Math.abs(winterStars - winterStarsOnServer) < 1e-4F,
+					"client star brightness " + winterStars + " should match the server's " + winterStarsOnServer);
+			context.takeScreenshot("almanac-winter-stars");
+
+			world.getServer().runCommand("almanac date set summer 14");
+			context.waitFor(client -> AlmanacCalendar.today(client.level).season() == Season.SUMMER, 40);
+			context.waitTicks(5);
+			float summerStars = starsOnClient(context);
+			check(winterStars > summerStars * 1.5F, "winter stars (" + winterStars + ") should be much brighter than summer stars (" + summerStars + ")");
+			context.takeScreenshot("almanac-summer-stars");
+
+			// ...and autumn sunsets are a deeper orange than summer ones.
+			world.getServer().runCommand("time set 12400");
+			world.getServer().runCommand("tp @a ~ ~ ~ 90 -5");
+			context.waitTicks(5);
+			context.takeScreenshot("almanac-summer-sunset");
+			world.getServer().runCommand("almanac date set autumn 14");
+			context.waitFor(client -> AlmanacCalendar.today(client.level).season() == Season.AUTUMN, 40);
+			context.waitTicks(5);
+			context.takeScreenshot("almanac-autumn-sunset");
 		}
+	}
+
+	private static long yearClockTicks(Level level) {
+		return level.clockManager()
+				.getInstance(level.registryAccess().lookupOrThrow(Registries.WORLD_CLOCK).getOrThrow(YearClock.KEY))
+				.totalTicks();
+	}
+
+	private static float starsOnClient(ClientGameTestContext context) {
+		return context.computeOnClient(client -> client.level.environmentAttributes()
+				.getValue(EnvironmentAttributes.STAR_BRIGHTNESS, client.player.position()));
+	}
+
+	private static float starsOnServer(TestSingleplayerContext world, ClientGameTestContext context) {
+		Vec3 pos = context.computeOnClient(client -> client.player.position());
+		return world.getServer().computeOnServer(server -> server.overworld().environmentAttributes()
+				.getValue(EnvironmentAttributes.STAR_BRIGHTNESS, pos));
 	}
 
 	private static void check(boolean condition, String message) {

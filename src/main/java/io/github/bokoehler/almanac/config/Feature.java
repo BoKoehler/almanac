@@ -31,6 +31,13 @@ public enum Feature {
 	 */
 	SEASONAL_PRECIPITATION("weather.seasonal_precipitation", EnumSet.allOf(Preset.class)),
 
+	/**
+	 * The year timeline: Almanac keeps its {@code almanac:year} world clock in step with the calendar, and
+	 * timelines on that clock change the overworld's sky, light, stars, sunrises and summer-night sounds
+	 * through the year. When off, the sky stays vanilla's all year.
+	 */
+	YEAR_TIMELINE("visuals.year_timeline", EnumSet.allOf(Preset.class)),
+
 	/** Logs average and worst server tick times at a fixed interval. A debugging aid, off in every preset. */
 	TICK_LOGGER("debug.tick_logger", EnumSet.noneOf(Preset.class));
 

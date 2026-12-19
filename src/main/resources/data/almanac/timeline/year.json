@@ -1,0 +1,156 @@
+{
+  "clock": "almanac:year",
+  "period_ticks": 2688000,
+  "tracks": {
+    "minecraft:visual/star_brightness": {
+      "modifier": "multiply",
+      "ease": "in_out_sine",
+      "keyframes": [
+        {
+          "ticks": 336000,
+          "value": 1.0
+        },
+        {
+          "ticks": 1008000,
+          "value": 0.8
+        },
+        {
+          "ticks": 1680000,
+          "value": 1.1
+        },
+        {
+          "ticks": 2352000,
+          "value": 1.4
+        }
+      ]
+    },
+    "minecraft:visual/sunrise_sunset_color": {
+      "modifier": "multiply",
+      "ease": "in_out_sine",
+      "keyframes": [
+        {
+          "ticks": 336000,
+          "value": "#ffffffff"
+        },
+        {
+          "ticks": 1008000,
+          "value": "#ffffffff"
+        },
+        {
+          "ticks": 1680000,
+          "value": "#ffffd0a0"
+        },
+        {
+          "ticks": 2352000,
+          "value": "#ffffe0ea"
+        }
+      ]
+    },
+    "minecraft:visual/sky_color": {
+      "modifier": "multiply",
+      "ease": "in_out_sine",
+      "keyframes": [
+        {
+          "ticks": 336000,
+          "value": "#ffffff"
+        },
+        {
+          "ticks": 1008000,
+          "value": "#ffffff"
+        },
+        {
+          "ticks": 1680000,
+          "value": "#fdfaf4"
+        },
+        {
+          "ticks": 2352000,
+          "value": "#e0e9ff"
+        }
+      ]
+    },
+    "minecraft:visual/fog_color": {
+      "modifier": "multiply",
+      "ease": "in_out_sine",
+      "keyframes": [
+        {
+          "ticks": 336000,
+          "value": "#ffffff"
+        },
+        {
+          "ticks": 1008000,
+          "value": "#ffffff"
+        },
+        {
+          "ticks": 1680000,
+          "value": "#fcf8f0"
+        },
+        {
+          "ticks": 2352000,
+          "value": "#ecf1ff"
+        }
+      ]
+    },
+    "minecraft:visual/cloud_color": {
+      "modifier": "multiply",
+      "ease": "in_out_sine",
+      "keyframes": [
+        {
+          "ticks": 336000,
+          "value": "#ffffffff"
+        },
+        {
+          "ticks": 1008000,
+          "value": "#ffffffff"
+        },
+        {
+          "ticks": 1680000,
+          "value": "#fff2f2f2"
+        },
+        {
+          "ticks": 2352000,
+          "value": "#ffe2e5ec"
+        }
+      ]
+    },
+    "minecraft:visual/sky_light_color": {
+      "modifier": "multiply",
+      "ease": "in_out_sine",
+      "keyframes": [
+        {
+          "ticks": 336000,
+          "value": "#ffffff"
+        },
+        {
+          "ticks": 1008000,
+          "value": "#fffbf0"
+        },
+        {
+          "ticks": 1680000,
+          "value": "#fff0dc"
+        },
+        {
+          "ticks": 2352000,
+          "value": "#eaf0ff"
+        }
+      ]
+    },
+    "minecraft:audio/firefly_bush_sounds": {
+      "modifier": "and",
+      "ease": "constant",
+      "keyframes": [
+        {
+          "ticks": 0,
+          "value": false
+        },
+        {
+          "ticks": 504000,
+          "value": true
+        },
+        {
+          "ticks": 1512000,
+          "value": false
+        }
+      ]
+    }
+  }
+}

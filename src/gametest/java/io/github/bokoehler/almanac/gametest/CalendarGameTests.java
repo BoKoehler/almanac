@@ -5,27 +5,35 @@ import io.github.bokoehler.almanac.calendar.CalendarDate;
 import io.github.bokoehler.almanac.calendar.CalendarState;
 import io.github.bokoehler.almanac.calendar.DayCounter;
 import io.github.bokoehler.almanac.calendar.Season;
+import io.github.bokoehler.almanac.calendar.YearClock;
+import io.github.bokoehler.almanac.calendar.YearClockPosition;
 import io.github.bokoehler.almanac.climate.WeatherRecord;
 import io.github.bokoehler.almanac.climate.WeatherSchedule;
 import io.github.bokoehler.almanac.climate.WeatherState;
 import io.github.bokoehler.almanac.debug.FastForward;
 import io.github.bokoehler.almanac.debug.FastForwardSpeed;
+import io.github.bokoehler.almanac.world.ClimateSettings;
 import io.github.bokoehler.almanac.world.WeatherAuthority;
 import io.github.bokoehler.almanac.world.WeatherForecast;
 import io.github.bokoehler.almanac.world.WeatherHold;
+import io.github.bokoehler.almanac.world.WorldClimate;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.world.attribute.EnvironmentAttributes;
+import net.minecraft.world.clock.ClockInstance;
 import net.minecraft.world.clock.ServerClockManager;
 import net.minecraft.world.clock.WorldClock;
 import net.minecraft.world.clock.WorldClocks;
 import net.minecraft.world.level.saveddata.WeatherData;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * Server-side tests for the calendar. Run with {@code ./gradlew runGameTest} (also part of
@@ -33,12 +41,13 @@ import net.minecraft.world.level.saveddata.WeatherData;
  *
  * <p>Tests in one batch run at the same time and share one server, so every step that changes the
  * clock, the date or the weather (including {@code /almanac fastforward} and the weather authority's
- * takeover rules) lives in the single ordered sequence of {@link #calendarFollowsTheClockAndCommands}.
+ * takeover rules and the year clock) lives in the single ordered sequence of
+ * {@link #calendarFollowsTheClockAndCommands}.
  */
 public class CalendarGameTests {
 	private static final long DAY = DayCounter.TICKS_PER_DAY;
 
-	@GameTest(maxTicks = 800)
+	@GameTest(maxTicks = 1200)
 	public void calendarFollowsTheClockAndCommands(GameTestHelper helper) {
 		MinecraftServer server = helper.getLevel().getServer();
 		ServerClockManager clocks = server.clockManager();
@@ -47,6 +56,7 @@ public class CalendarGameTests {
 		long[] day = new long[1];
 		long[] start = new long[1];
 		long[] elapsed = new long[1];
+		float[] stars = new float[2];
 
 		helper.startSequence()
 				// The day counter: one day per forward rollover, however far the clock jumps.
@@ -58,11 +68,13 @@ public class CalendarGameTests {
 				.thenIdle(2)
 				.thenExecute(() -> {
 					expectDay(helper, server, day[0] + 1, "after one day rollover");
+					expectYearClockInStep(helper, server, "after one day rollover");
 					clocks.setTotalTicks(overworld, nextDayStart(helper) + 5 * DAY + 100);
 				})
 				.thenIdle(2)
 				.thenExecute(() -> {
 					expectDay(helper, server, day[0] + 2, "after skipping six days at once (counts as one)");
+					expectYearClockInStep(helper, server, "after skipping six days at once");
 					clocks.setTotalTicks(overworld, 500);
 				})
 				.thenIdle(2)
@@ -85,6 +97,8 @@ public class CalendarGameTests {
 					helper.assertValueEqual(later.year(), date.year() + 1, "year after passing the end of winter");
 					helper.assertValueEqual(later.dayOfSeason(), 5, "day of season after adding a whole season");
 				})
+				.thenIdle(1)
+				.thenExecute(() -> expectYearClockInStep(helper, server, "after /almanac date"))
 				// /almanac fastforward: three days at top speed, ending at the same time of day at the old rate.
 				.thenExecute(() -> {
 					day[0] = AlmanacCalendar.today(server).day();
@@ -93,6 +107,8 @@ public class CalendarGameTests {
 					helper.assertTrue(FastForward.isRunning(), "a fast-forward should be running");
 					helper.assertValueEqual(clocks.getInstance(overworld).rate(), FastForwardSpeed.MAX_RATE, "clock rate while fast-forwarding");
 				})
+				.thenIdle(1)
+				.thenExecute(() -> expectYearClockInStep(helper, server, "while fast-forwarding"))
 				.thenWaitUntil(() -> helper.assertFalse(FastForward.isRunning(), "the fast-forward should have finished"))
 				.thenExecute(() -> {
 					expectDay(helper, server, day[0] + 3, "after fast-forwarding three days");
@@ -102,6 +118,7 @@ public class CalendarGameTests {
 					helper.assertValueEqual(clocks.getInstance(overworld).rate(), 1.0F, "clock rate after fast-forwarding");
 					helper.assertValueEqual(AlmanacCalendar.state(server).elapsedDays(), elapsed[0] + 6,
 							"elapsed days after three rollovers and three fast-forwarded days (setting the date doesn't count)");
+					expectYearClockInStep(helper, server, "after fast-forwarding");
 				})
 				// The weather authority applies the plan...
 				.thenIdle(2)
@@ -156,7 +173,88 @@ public class CalendarGameTests {
 				})
 				.thenIdle(2)
 				.thenExecute(() -> expectPlannedWeather(helper, server, "after advance_weather was turned back on"))
+				// The year timeline: brighter stars and no firefly song on a winter night...
+				.thenExecute(() -> {
+					server.getCommands().performPrefixedCommand(console, "weather clear");
+					server.getCommands().performPrefixedCommand(console, "almanac date set summer 15");
+					clocks.setTotalTicks(overworld, todayAt(helper, 18_000));
+				})
+				// Rain dims the stars, so wait for the sky to clear completely.
+				.thenWaitUntil(() -> helper.assertTrue(helper.getLevel().getRainLevel(1.0F) == 0.0F, "the rain should have cleared"))
+				.thenExecute(() -> {
+					expectYearClockInStep(helper, server, "on a summer night");
+					stars[0] = starBrightness(helper);
+					helper.assertTrue(fireflySounds(helper), "firefly bushes should sing on a summer night");
+					server.getCommands().performPrefixedCommand(console, "almanac date set winter 15");
+				})
+				.thenIdle(2)
+				.thenExecute(() -> {
+					expectYearClockInStep(helper, server, "on a winter night");
+					stars[1] = starBrightness(helper);
+					helper.assertTrue(stars[1] > stars[0] * 1.5F,
+							"winter stars (" + stars[1] + ") should be much brighter than summer stars (" + stars[0] + ")");
+					helper.assertFalse(fireflySounds(helper), "firefly bushes should be quiet on a winter night");
+					// ...and with the year timeline switched off, vanilla's night sky and sounds come back at once.
+					setYearTimeline(server, false);
+				})
+				.thenIdle(1)
+				.thenExecute(() -> {
+					float vanillaStars = starBrightness(helper);
+					helper.assertTrue(Math.abs(vanillaStars * 1.4F - stars[1]) < 0.01F,
+							"with the year timeline off the stars should be vanilla's (" + vanillaStars + "), 1/1.4 of winter's " + stars[1]);
+					helper.assertTrue(fireflySounds(helper), "with the year timeline off firefly bushes sing every night, as in vanilla");
+					WorldClimate.refreshSettings(server);
+					helper.assertTrue(WorldClimate.yearTimelineActive(helper.getLevel()), "the config turns the year timeline back on");
+				})
+				// A paused overworld clock pauses the year clock too.
+				.thenExecute(() -> server.getCommands().performPrefixedCommand(console, "time pause"))
+				.thenIdle(2)
+				.thenExecute(() -> {
+					helper.assertTrue(yearClock(server).isPaused(), "the year clock should pause with the overworld clock");
+					server.getCommands().performPrefixedCommand(console, "time resume");
+				})
+				.thenIdle(2)
+				.thenExecute(() -> {
+					helper.assertFalse(yearClock(server).isPaused(), "the year clock should run again with the overworld clock");
+					expectYearClockInStep(helper, server, "after /time resume");
+				})
 				.thenSucceed();
+	}
+
+	private static ClockInstance yearClock(MinecraftServer server) {
+		return server.clockManager().getInstance(YearClock.holder(server).orElseThrow());
+	}
+
+	/** The year clock reads the calendar's place in the standard year and runs at the matching rate. */
+	private static void expectYearClockInStep(GameTestHelper helper, MinecraftServer server, String when) {
+		ClockInstance year = yearClock(server);
+		CalendarDate date = AlmanacCalendar.today(server);
+		long ticksIntoDay = Math.floorMod(server.overworld().getOverworldClockTime(), DAY);
+		long target = YearClockPosition.target(date.day(), ticksIntoDay, date.daysPerYear());
+		helper.assertTrue(!YearClockPosition.needsReset(year.totalTicks(), target, year.rate()),
+				"year clock " + when + " should read about " + target + " for " + AlmanacCalendar.describe(date) + ", was " + year.totalTicks());
+		float overworldRate = server.clockManager().getInstance(server.registryAccess().getOrThrow(WorldClocks.OVERWORLD)).rate();
+		helper.assertFalse(YearClockPosition.rateDiffers(year.rate(), YearClockPosition.rate(overworldRate, date.daysPerYear())),
+				"year clock rate " + when + " (" + year.rate() + ") should follow the overworld clock's " + overworldRate);
+	}
+
+	/** The overworld clock reading for {@code ticksIntoDay} on the current clock day (never crosses into another day). */
+	private static long todayAt(GameTestHelper helper, long ticksIntoDay) {
+		return DayCounter.clockDay(helper.getLevel().getOverworldClockTime()) * DAY + ticksIntoDay;
+	}
+
+	private static float starBrightness(GameTestHelper helper) {
+		return helper.getLevel().environmentAttributes().getValue(EnvironmentAttributes.STAR_BRIGHTNESS, Vec3.atCenterOf(helper.absolutePos(BlockPos.ZERO)));
+	}
+
+	private static boolean fireflySounds(GameTestHelper helper) {
+		return helper.getLevel().environmentAttributes().getValue(EnvironmentAttributes.FIREFLY_BUSH_SOUNDS, helper.absolutePos(BlockPos.ZERO));
+	}
+
+	private static void setYearTimeline(MinecraftServer server, boolean on) {
+		ClimateSettings settings = WorldClimate.settings(server);
+		server.globalAttachments().setAttached(WorldClimate.SETTINGS, new ClimateSettings(
+				settings.climateSeed(), settings.variationStrength(), settings.seasonalPrecipitation(), on));
 	}
 
 	/** Vanilla's weather should be what Almanac planned for this slot. */

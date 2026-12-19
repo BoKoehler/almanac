@@ -4,7 +4,7 @@ A seasons mod for Minecraft 26.3 (Fabric). One climate engine works out temperat
 
 ## Status
 
-Phase 1, tasks 1–5 of 10. The mod keeps a seasonal calendar (`/almanac date`), has its climate engine (the math for temperature, rain and daylight through the year), gives every biome a climate (`/almanac biome`), and shows the live climate wherever you stand (`/almanac here` and the F3 screen). It now decides the weather: rain comes in spells, storms mostly on summer afternoons, and the year's character makes springs wetter or summers drier. Rain turns to snow wherever Almanac's temperature is below freezing (a plains winter night, a mountain top), and jungles have a dry season. Next up: the year timeline for sky, fog and sound.
+Phase 1, tasks 1–6 of 10. The mod keeps a seasonal calendar (`/almanac date`), has its climate engine (the math for temperature, rain and daylight through the year), gives every biome a climate (`/almanac biome`), and shows the live climate wherever you stand (`/almanac here` and the F3 screen). It now decides the weather: rain comes in spells, storms mostly on summer afternoons, and the year's character makes springs wetter or summers drier. Rain turns to snow wherever Almanac's temperature is below freezing (a plains winter night, a mountain top), and jungles have a dry season. The sky follows the year: starrier winter nights, a crisper winter blue, deeper orange autumn sunsets, and firefly bushes that sing only in the warm half of the year. Next up: longer summer days and shorter winter ones.
 
 ## Play-testing on your PC
 
@@ -51,6 +51,7 @@ On Windows, use `gradlew.bat runClient` instead of `./gradlew runClient`. The fi
 - `calendar.daysPerSeason`: how many days each season lasts (default 28, 3 to 120). Changing it keeps the current season and how far through it you are.
 - `weather.rainFrequency`: how often it rains compared with normal (default 1, about as often as vanilla; 0 never, up to 3).
 - Weather features: `weather.schedule` (Almanac decides the weather; off means vanilla's random weather) and `weather.seasonal_precipitation` (rain or snow by Almanac's temperature).
+- `visuals.year_timeline`: the seasonal sky, sunlight, stars, sunsets and firefly song. Off means vanilla's sky all year.
 - `debug`: settings for debugging tools. Turn on `debug.tick_logger` to log server tick times every `tickLogIntervalSeconds`.
 
 ## Commands
@@ -64,6 +65,8 @@ On Windows, use `gradlew.bat runClient` instead of `./gradlew runClient`. The fi
 - `/almanac fastforward <days> [seconds_per_day]` (operators): a time-lapse. The sun races across the sky and the calendar counts every day; it stops at the same time of day, `days` later. Default 2 seconds per day, fastest 1.2. `/almanac fastforward stop` stops it early.
 
 **F3 screen:** press F3 + F6, search "almanac" and switch on `almanac_calendar` and `almanac_climate` to see the date, the live climate and the weather on the debug screen.
+
+**Year clock:** `/time of almanac:year query almanac:year` shows where the `almanac:year` clock, which drives the seasonal sky, stands in the year. Almanac keeps it in step with the date, so setting it by hand is undone at once; use `/almanac date` instead.
 
 **Weather:** `/weather` still works. Almanac steps back until it runs out, then goes back to its plan; sleeping through rain keeps the rest of the morning dry. The `advance_weather` game rule stops Almanac's weather as it stops vanilla's. Deserts, savannas and badlands never get rain, as in vanilla.
 

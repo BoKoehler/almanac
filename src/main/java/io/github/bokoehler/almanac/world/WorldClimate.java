@@ -44,7 +44,8 @@ public final class WorldClimate {
 		ClimateSettings settings = new ClimateSettings(
 				ClimateSeed.fromWorldSeed(server.overworld().getSeed()),
 				DEFAULT_VARIATION_STRENGTH,
-				Almanac.config().isEnabled(Feature.SEASONAL_PRECIPITATION));
+				Almanac.config().isEnabled(Feature.SEASONAL_PRECIPITATION),
+				Almanac.config().isEnabled(Feature.YEAR_TIMELINE));
 		if (!settings.equals(server.globalAttachments().getAttached(SETTINGS))) {
 			server.globalAttachments().setAttached(SETTINGS, settings);
 		}
@@ -58,6 +59,16 @@ public final class WorldClimate {
 		}
 		ClimateSettings settings = level.globalAttachments().getAttached(SETTINGS);
 		return settings == null ? ClimateSettings.NONE : settings;
+	}
+
+	/**
+	 * Whether timelines on the year clock apply in {@code level}: the server keeps that clock in step
+	 * with the calendar. A cheap read with no side effects, safe while the server is still starting
+	 * (false until the settings exist), because environment attributes ask it many times a tick.
+	 */
+	public static boolean yearTimelineActive(Level level) {
+		ClimateSettings settings = level.globalAttachments().getAttached(SETTINGS);
+		return settings != null && settings.yearTimeline();
 	}
 
 	public static ClimateSettings settings(MinecraftServer server) {
