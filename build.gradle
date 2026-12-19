@@ -23,6 +23,25 @@ loom {
 	}
 }
 
+fabricApi {
+	// In-game tests live in their own source set (src/gametest) as a separate test mod that is never
+	// shipped. `./gradlew runGameTest` runs them on a GameTest server, and `./gradlew build` runs them
+	// too (through `check`). `eula = true` accepts the Minecraft EULA (https://aka.ms/MinecraftEULA) for
+	// the client GameTest run; the project owner agreed to this in Dec 2026.
+	configureTests {
+		createSourceSet = true
+		modId = "almanac_gametest"
+		eula = true
+	}
+}
+
+// Every GameTest run starts from a new world and default config, so results never depend on an earlier run.
+tasks.named("runGameTest") {
+	doFirst {
+		delete(file("build/run/gameTest/world"), file("build/run/gameTest/config"))
+	}
+}
+
 dependencies {
 	minecraft "com.mojang:minecraft:${project.minecraft_version}"
 	implementation "net.fabricmc:fabric-loader:${project.loader_version}"

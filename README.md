@@ -37,7 +37,8 @@ cd almanac
 
 On Windows, use `gradlew.bat runClient` instead of `./gradlew runClient`. The first run downloads Minecraft and takes a few minutes. Other useful tasks:
 
-- `./gradlew build` builds the jar into `build/libs/` and runs the tests.
+- `./gradlew build` builds the jar into `build/libs/` and runs the unit tests and the server GameTests.
+- `./gradlew runClientGameTest` opens the game and runs the client GameTests (screenshots go to `build/run/clientGameTest/screenshots/`). Without a screen, use `tools/client-tests-headless.sh`.
 - `./gradlew runServer` starts a dedicated server in `run/` (accept the Minecraft EULA in `run/eula.txt` first).
 - `./gradlew genSources` decompiles Minecraft so you (or Claude Code) can read the vanilla source.
 

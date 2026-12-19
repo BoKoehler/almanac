@@ -96,7 +96,24 @@ From `net.minecraft.world.level.biome.Biome`:
 
 ## GameTest
 
-- Fabric: annotation `net.fabricmc.fabric.api.gametest.v1.GameTest`, entrypoint `fabric-gametest`. Loom: `fabricApi { configureTests { ... } }` creates server and client gametest runs. Running them needs `eula = true` there, which means accepting the Minecraft EULA.
+Set up and verified Dec 2026 (Loom 1.20.2 `FabricApiTesting`, Fabric API `fabric-gametest-api-v1` 4.0.41 and `fabric-client-gametest-api-v1` 6.0.17).
+
+- **Loom:** `fabricApi { configureTests { createSourceSet = true; modId = "almanac_gametest"; eula = true } }` in `build.gradle`.
+  - `createSourceSet` makes a `gametest` source set (`src/gametest/java`, `src/gametest/resources`) that sees both main and client code. It is a separate test mod with its own `fabric.mod.json` and is never in the release jar.
+  - `runGameTest` runs a GameTest server in `build/run/gameTest` and is wired into `check`, so `./gradlew build` runs it. A failed required test fails the build. Our `build.gradle` deletes that folder's `world` and `config` first so every run starts fresh.
+  - `runClientGameTest` starts a real client in `build/run/clientGameTest` (cleared on every run). `eula = true` only matters for this run. It is not part of `build`.
+- **Server tests:** register a class under the `fabric-gametest` entrypoint. Test methods are public, non-static, return void, take one `GameTestHelper`, carry `@net.fabricmc.fabric.api.gametest.v1.GameTest` (defaults: `maxTicks = 20`, empty structure) and must end in `helper.succeed()` or `startSequence()...thenSucceed()`. Test IDs are `<mod id>:<class_name>_<method_name>` in snake case.
+  - **Tests in one batch run at the same time on one server.** Batches are per test environment. Anything that changes global state (the clock, the calendar, the config) must be a single sequence, or the tests interfere. The first calendar test failed exactly this way.
+  - Useful: `helper.getLevel().getServer()`, `helper.assertValueEqual(actual, expected, name)`, `startSequence().thenExecute(...).thenIdle(n)`, `server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withSuppressedOutput(), "cmd")` (the console source has owner permissions).
+  - Set the overworld clock with `server.clockManager().setTotalTicks(server.registryAccess().getOrThrow(WorldClocks.OVERWORLD), ticks)`.
+- **Client tests:** a class implementing `FabricClientGameTest` (`runTest(ClientGameTestContext)`) under the `fabric-client-gametest` entrypoint.
+  - `context.worldBuilder().create()` gives a `TestSingleplayerContext` (close it with try-with-resources). The default test world is a superflat world.
+  - Its `getConnection().waitForChunksRender()` waits for chunks to render. `getServer().runCommand(...)` / `computeOnServer(...)` reach the integrated server.
+  - `context.computeOnClient(client -> ...)` and `waitFor(predicate, timeoutTicks)` reach the client.
+  - `context.takeScreenshot(name)` writes `build/run/clientGameTest/screenshots/NNNN_<name>.png` (854x480).
+- **Without a screen (cloud sessions, CI):** the 26.3 client tries OpenGL first, then Vulkan.
+  - Under Xvfb the OpenGL backend fails with "Couldn't find matching GLX visual": `GlBackend` asks SDL for an sRGB-capable framebuffer (`SDL_GL_SetAttribute(22, 1)`), and none of Xvfb's 80 GLX visuals is sRGB-capable. Forcing a visual with `SDL_VIDEO_X11_VISUALID` only moves the failure to "Could not create GL context".
+  - **Vulkan through Mesa's software driver (lavapipe, package `mesa-vulkan-drivers`) works**: set `VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json` and run under `xvfb-run`. `tools/client-tests-headless.sh` does this.
 
 ## Not verified yet
 

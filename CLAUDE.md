@@ -67,7 +67,9 @@ society/   events/   content/  config/  debug/  client/ (client source set)
 
 ## Workflow
 - One task at a time. Plan briefly, implement, run `./gradlew build` (it runs the unit tests), then commit with a short entry in `CHANGELOG.md`.
-- Test on `runServer` and `runClient` before calling a task done. Cloud sessions have no display: there, run the tests and a dedicated server, push, and ask the user to check the client on their PC.
+- Test on `runServer` and `runClient` before calling a task done. Server logic gets GameTests in `src/gametest` (they run in `./gradlew build`); client behaviour and visuals get client GameTests with screenshots (`./gradlew runClientGameTest`).
+- Cloud sessions have no display: run client GameTests with `tools/client-tests-headless.sh` (Xvfb plus Mesa's software Vulkan driver) and look at the screenshots. Then push and ask the user to check the client on their PC, especially with Sodium.
+- GameTests in the same batch run at the same time on one server: anything that changes the clock, the calendar or the config goes in one ordered sequence.
 - Mark finished tasks in the task lists in `docs/DESIGN.md`, so the next session knows where to resume.
 - Optimization mods are only for compatibility testing, in a separate test setup. Never add them as real dependencies.
 
