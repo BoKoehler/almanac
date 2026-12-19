@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 1.0.0 (19 Dec 2026)
+
+First release: Phase 1, "seasons you can see", for Minecraft 26.3 with Fabric Loader 0.20.1+ and Fabric API. Released under the MIT license.
 
 ### Phase 0: setup
 - Design review applied to `docs/DESIGN.md` and `CLAUDE.md`: a new *Review decisions* section, the missing roadmap phases, and a Phase 0 task list.
@@ -33,3 +35,6 @@
 - Presets filled in: Scenery is visuals only and leaves the weather to vanilla; Cozy (the default) adds Almanac's seasonal weather; Survival and Hardcore play like Cozy until body temperature, spoilage, ecology and harsher tuning arrive. The plan for every later feature is in `docs/DESIGN.md` → "Presets".
 - `/almanac config` (operators) lists the preset and which features are on; `/almanac config reload` reads the file again and applies it without a restart, for dedicated servers.
 - Optional Mod Menu support: with Mod Menu installed, Almanac's entry in its list has a config button that opens the same settings screen. Mod Menu stays optional (compile-only, not in the jar).
+- Performance check: `tools/benchmark-year.sh` fast-forwards a whole year on a test server with 441 chunks kept loaded and rain all year, and reports tick times. With every feature on (Cozy) a year averaged 4.4 ms per tick against 4.3 ms with all of Almanac's features off, with no tick over 21 ms; the difference is within measurement noise. The tick logger now also reports the median and 99th percentile.
+- Compatibility testing: `-Pcompat` on any run task loads the optimization mods pinned in `tools/compat-mods.txt` (Lithium, C2ME, ScalableLux, FerriteCore; client runs also Sodium and Iris), downloaded and checked by SHA-512. They are never dependencies. All client GameTests pass with Sodium 0.9.4 and Iris 1.12.3 installed, and seasonal colours draw correctly under Sodium (it blends them per block, as vanilla does); the server GameTests pass with Lithium, C2ME, ScalableLux and FerriteCore.
+- Released under the MIT license; the mod's metadata now lists its author, source and issue tracker.

@@ -1,10 +1,21 @@
 # Almanac
 
-A seasons mod for Minecraft 26.3 (Fabric). One climate engine works out temperature, moisture, wind and daylight everywhere, and weather, snow, ice, plants, animals and survival all react to it. Work in progress: the design and roadmap are in [`docs/DESIGN.md`](docs/DESIGN.md).
+A seasons mod for Minecraft 26.3 (Fabric). One climate engine works out temperature, moisture, wind and daylight everywhere. Weather, the sky, day length and plant colours follow it today; snow, ice, crops, animals and survival will in later versions. The design and roadmap are in [`docs/DESIGN.md`](docs/DESIGN.md).
 
 ## Status
 
-Phase 1, tasks 1–9 of 10. The mod keeps a seasonal calendar (`/almanac date`), has its climate engine (the math for temperature, rain and daylight through the year), gives every biome a climate (`/almanac biome`), and shows the live climate wherever you stand (`/almanac here` and the F3 screen). It now decides the weather: rain comes in spells, storms mostly on summer afternoons, and the year's character makes springs wetter or summers drier. Rain turns to snow wherever Almanac's temperature is below freezing (a plains winter night, a mountain top), and jungles have a dry season. The sky follows the year: starrier winter nights, a crisper winter blue, deeper orange autumn sunsets, and firefly bushes that sing only in the warm half of the year. Summer days are long and winter days short (15.4 and 8.6 hours of daylight at the solstices), while every day still takes 20 minutes. Grass, leaves and water change colour with each biome's own seasons: oaks turn russet, birches gold and dark oaks deep red in autumn, leaves brown in winter and come back light green in spring, savanna grass greens up in the wet season, and frost pales the grass on cold nights. Everything can be changed in game: **Options → Almanac...** opens Almanac's settings (presets, a switch per feature, sliders), and changes apply at once. Next up: a performance check over a fast-forwarded year.
+**Version 1.0.0**, for Minecraft 26.3 (Fabric). This is Phase 1 of the roadmap, "seasons you can see":
+
+- **A seasonal calendar** (`/almanac date`): spring, summer, autumn and winter, each 28 days by default. Sleeping counts as one day and `/time set` never changes the season.
+- **A climate engine** gives every biome, including modded ones, its own temperature, rain and daylight through the year, and each year its own character (a mild winter, a wet spring, a drought). `/almanac here` and the F3 screen show it live.
+- **Planned weather:** rain comes in spells, storms mostly on summer afternoons, and rain turns to snow wherever it's below freezing, from plains on winter nights to mountain tops. Jungles get a dry season.
+- **Seasonal sky:** starrier winter nights, a crisper winter blue, deeper orange autumn sunsets, and firefly bushes that sing only in the warm months.
+- **Longer summer days, shorter winter ones** (15.4 and 8.6 hours of daylight at the solstices), while every day still takes 20 minutes.
+- **Grass, leaves and water change colour** with each biome's own seasons: russet oaks, golden birches and red dark oaks in autumn, brown leaves in winter, fresh green in spring.
+- **Settings in game:** Options → **Almanac...** (or Mod Menu, if installed) with Scenery, Cozy, Survival and Hardcore presets and a switch for every feature.
+- **No lag:** a whole fast-forwarded year costs about as much tick time as having Almanac's features off. Tested with Lithium, C2ME, ScalableLux, FerriteCore, Sodium and Iris.
+
+Snow that piles up, crops by season, animals, body temperature and villagers come in later versions; see the roadmap in [`docs/DESIGN.md`](docs/DESIGN.md). Almanac is released under the [MIT license](LICENSE).
 
 ## Play-testing on your PC
 
@@ -41,6 +52,11 @@ On Windows, use `gradlew.bat runClient` instead of `./gradlew runClient`. The fi
 - `./gradlew runClientGameTest` opens the game and runs the client GameTests (screenshots go to `build/run/clientGameTest/screenshots/`). Without a screen, use `tools/client-tests-headless.sh`.
 - `./gradlew runServer` starts a dedicated server in `run/` (accept the Minecraft EULA in `run/eula.txt` first).
 - `./gradlew genSources` decompiles Minecraft so you (or Claude Code) can read the vanilla source.
+
+### Performance and compatibility checks
+
+- `tools/benchmark-year.sh` fast-forwards a whole year on a test server (a new world in `build/run/benchmark`, 441 chunks kept loaded, rain all year) and prints server tick times. `--features off` gives the baseline with every Almanac feature off; `--help` lists the other options. It needs Bash, so on Windows run it from Git Bash or WSL.
+- Add `-Pcompat` to any run task to load the optimization mods pinned in `tools/compat-mods.txt` (Lithium, C2ME, ScalableLux and FerriteCore; client runs also get Sodium and Iris). They are downloaded into `build/compat-mods/` and checked against their SHA-512 hashes. They are never dependencies of Almanac. For example: `./gradlew runClient -Pcompat`, or `tools/benchmark-year.sh --compat`.
 
 ## Config
 

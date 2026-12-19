@@ -1,0 +1,16 @@
+# Optimization mods for compatibility testing only (CLAUDE.md, requirement 3). They are NEVER dependencies:
+# `./gradlew downloadCompatMods` saves them under build/compat-mods/, and only runs started with
+# `-Pcompat` load them (through Fabric Loader's fabric.addMods property).
+#
+# One mod per line: <side> <file name> <download URL> <SHA-512>
+#   common = loaded by server and client runs; client = client runs only.
+# Newest Modrinth build for Minecraft 26.3 as of 2026-12-19. ModernFix has no 26.3 build yet.
+# To update: pick the version on modrinth.com, copy the file's URL and SHA-512 from the Modrinth API
+# (https://api.modrinth.com/v2/project/<slug>/version?game_versions=["26.3"]&loaders=["fabric"]).
+
+common lithium-fabric-0.26.6+mc26.3.jar https://cdn.modrinth.com/data/gvQqBUqZ/versions/W9og9eYF/lithium-fabric-0.26.6%2Bmc26.3.jar 4c607a6088867b424d3b1ada329dc073090c617f85ca4eb8311bf415e57a499d4c0b02d6fbe3a54cadbe57b36cca6e16871371982dc4316bf37075fa95558403
+common c2me-fabric-mc26.3-0.4.2-alpha.0.126.jar https://cdn.modrinth.com/data/VSNURh3q/versions/uJXIGMNg/c2me-fabric-mc26.3-0.4.2-alpha.0.126.jar 7667ed154f2115ea8076e0a25c5850f8224c4cbe0e899f236f1cc0528a772fdb9bd0c870f065af973fcfe39ddcb1f90464cdf1ad9e2c84a30e7e5e08e730fec5
+common ScalableLux-fabric-mc26.3-0.3.0-alpha.0.7-all.jar https://cdn.modrinth.com/data/Ps1zyz6x/versions/Rk0njkTn/ScalableLux-fabric-mc26.3-0.3.0-alpha.0.7-all.jar 22a176c9ef8b939b5692fb820e7b2f051fe8d35be3799aa27f352ffb24e3320db1463bcf5dce970d0e8a0d3cf09b7cf200b78476fb81556cb6c35f157bc616af
+common ferritecore-9.0.0-fabric.jar https://cdn.modrinth.com/data/uXXizFIs/versions/d5ddUdiB/ferritecore-9.0.0-fabric.jar d81fa97e11784c19d42f89c2f433831d007603dd7193cee45fa177e4a6a9c52b384b198586e04a0f7f63cd996fed713322578bde9a8db57e1188854ae5cbe584
+client sodium-fabric-0.9.4+mc26.3.jar https://cdn.modrinth.com/data/AANobbMI/versions/WpLMZKBh/sodium-fabric-0.9.4%2Bmc26.3.jar d606baea4b347afd1b210e0d27a465946e0ca0a78af61dd25b620c54637e68bdb5bd2075ad9d58b14f859e7ed837babffd746ee3b51fe4e02c00aa09650d0c3b
+client iris-fabric-1.12.3+mc26.3.jar https://cdn.modrinth.com/data/YL57xq9U/versions/fvZhQOqk/iris-fabric-1.12.3%2Bmc26.3.jar c6c3017eec6cf816bd672389d0332f2d3f99f54131aaf2c0644d2f8adc9251e6391d0a2228905d6b0b021f1dcb84ef532969ec495b258150080cbfb405510b3b

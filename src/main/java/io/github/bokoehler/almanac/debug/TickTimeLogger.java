@@ -41,8 +41,9 @@ public final class TickTimeLogger {
 		if (stats.ticks() >= (long) settings.tickLogIntervalSeconds() * TICKS_PER_SECOND) {
 			TickStats.Snapshot s = stats.snapshotAndReset();
 			Almanac.LOGGER.info(String.format(Locale.ROOT,
-					"Tick times over %d ticks: average %.2f ms, worst %.2f ms, %d over %d ms",
-					s.ticks(), s.averageMillis(), s.maxMillis(), s.spikes(), settings.tickSpikeMillis()));
+					"Tick times over %d ticks: average %.2f ms, median %.1f ms, 99th percentile %.1f ms, worst %.2f ms, %d over %d ms",
+					s.ticks(), s.averageMillis(), s.medianMillis(), s.p99Millis(), s.maxMillis(), s.spikes(),
+					settings.tickSpikeMillis()));
 		}
 	}
 }

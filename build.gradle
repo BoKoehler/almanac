@@ -21,6 +21,17 @@ loom {
 			sourceSet sourceSets.client
 		}
 	}
+
+	runs {
+		// The year benchmark (tools/benchmark-year.sh): a dedicated server in its own folder, started from a new
+		// world every time, so it never touches run/.
+		benchmarkServer {
+			server()
+			name "Benchmark Server"
+			runDir "build/run/benchmark"
+			ideConfigGenerated false
+		}
+	}
 }
 
 fabricApi {
@@ -39,6 +50,68 @@ fabricApi {
 tasks.named("runGameTest") {
 	doFirst {
 		delete(file("build/run/gameTest/world"), file("build/run/gameTest/config"))
+	}
+}
+
+// Compatibility testing with the optimization mods in tools/compat-mods.txt. They are never dependencies:
+// `downloadCompatMods` saves them under build/compat-mods/, and only run tasks started with `-Pcompat` load
+// them, through Fabric Loader's `fabric.addMods` property. Client runs also load the client-only ones.
+def compatModList = file("tools/compat-mods.txt")
+def compatModsDir = layout.buildDirectory.dir("compat-mods")
+
+tasks.register("downloadCompatMods") {
+	group = "verification"
+	description = "Downloads the optimization mods in tools/compat-mods.txt, for -Pcompat test runs only."
+	inputs.file(compatModList)
+	outputs.dir(compatModsDir)
+	doLast {
+		def root = compatModsDir.get().asFile
+		def wanted = [] as Set
+		compatModList.eachLine { String raw ->
+			def line = raw.trim()
+			if (line.isEmpty() || line.startsWith("#")) {
+				return
+			}
+			def parts = line.split(/\s+/)
+			if (parts.length != 4 || !(parts[0] in ["common", "client"])) {
+				throw new GradleException("Bad line in tools/compat-mods.txt: " + line)
+			}
+			def (side, name, url, sha512) = parts
+			def target = new File(root, side + "/" + name)
+			wanted << target.canonicalPath
+			def digest = { File f ->
+				def md = java.security.MessageDigest.getInstance("SHA-512")
+				f.eachByte(65536) { byte[] buf, int n -> md.update(buf, 0, n) }
+				md.digest().encodeHex().toString()
+			}
+			if (target.isFile() && digest(target) == sha512) {
+				return
+			}
+			target.parentFile.mkdirs()
+			URI.create(url).toURL().withInputStream { input -> target.withOutputStream { it << input } }
+			if (digest(target) != sha512) {
+				target.delete()
+				throw new GradleException("SHA-512 of " + name + " does not match tools/compat-mods.txt")
+			}
+			println "Downloaded " + name
+		}
+		// Drop jars that are no longer listed, so an old version never loads next to a new one.
+		root.eachFileRecurse { File f ->
+			if (f.isFile() && !(f.canonicalPath in wanted)) {
+				f.delete()
+			}
+		}
+	}
+}
+
+if (providers.gradleProperty("compat").isPresent()) {
+	def commonMods = compatModsDir.get().dir("common").asFile.absolutePath
+	def clientMods = compatModsDir.get().dir("client").asFile.absolutePath
+	tasks.withType(net.fabricmc.loom.task.AbstractRunTask).configureEach { task ->
+		task.dependsOn("downloadCompatMods")
+		def mods = task.name.toLowerCase(Locale.ROOT).contains("client")
+				? commonMods + File.pathSeparator + clientMods : commonMods
+		task.jvmArgs("-Dfabric.addMods=" + mods)
 	}
 }
 
@@ -79,6 +152,15 @@ processResources {
 
 	filesMatching("fabric.mod.json") {
 		expand(props)
+	}
+}
+
+// Ship the license inside the jar, renamed so it can't clash with another mod's LICENSE.
+jar {
+	def archiveBase = base.archivesName
+	inputs.property("archivesName", archiveBase)
+	from("LICENSE") {
+		rename { "${it}_${archiveBase.get()}" }
 	}
 }
 

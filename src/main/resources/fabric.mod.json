@@ -3,9 +3,15 @@
 	"id": "almanac",
 	"version": "${version}",
 	"name": "Almanac",
-	"description": "Seasons driven by one live climate engine: weather, snow, ice, plants, animals and survival all react.",
-	"authors": [],
-	"license": "All-Rights-Reserved",
+	"description": "Seasons from one live climate engine: a seasonal calendar, planned weather, rain or snow by temperature, longer summer days, a seasonal sky, and grass and leaves that change colour through the year.",
+	"authors": [
+		"BoKoehler"
+	],
+	"contact": {
+		"sources": "https://github.com/BoKoehler/almanac",
+		"issues": "https://github.com/BoKoehler/almanac/issues"
+	},
+	"license": "MIT",
 	"environment": "*",
 	"entrypoints": {
 		"main": [

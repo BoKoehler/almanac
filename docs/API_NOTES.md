@@ -217,8 +217,19 @@ Set up and verified Dec 2026 (Loom 1.20.2 `FabricApiTesting`, Fabric API `fabric
 - `CommandDispatcher#execute(command, source)` returns the command's result (throws `CommandSyntaxException`); `Commands#performPrefixedCommand(source, command)` returns nothing and reports errors to the source.
 - Brigadier `DoubleArgumentType.doubleArg(min, max)`.
 
+## Benchmark and compatibility runs (verified in task 10)
+
+- **Loading extra mods in a dev run:** Fabric Loader's `-Dfabric.addMods=<paths>` (separated by `File.pathSeparator`) adds mods without making them dependencies. Each path can be a jar, an extracted mod folder (has `fabric.mod.json`), a folder of jars (searched recursively, hidden folders skipped) or `@file` (one path per line). Read in `ArgumentModCandidateFinder` (Loader 0.20.1). Loom 1.20.2 does not use the property itself. Mods built for 26.3 run in a dev run unchanged: 26.x is unobfuscated, so nothing is remapped.
+- **Loom runs:** `loom { runs { benchmarkServer { server(); name "..."; runDir "..."; ideConfigGenerated false } } }` creates `runBenchmarkServer`. Run tasks extend `AbstractRunTask` (a `JavaExec`), so `tasks.withType(AbstractRunTask).configureEach { jvmArgs(...) }` reaches every run, `runGameTest` and `runClientGameTest` included. Dedicated-server runs read commands from standard input.
+- **Force-loaded chunks tick like chunks near a player:** `TicketType.FORCED` has `FLAG_SIMULATION`, at `ChunkMap.FORCED_TICKET_LEVEL` (entity ticking). `ServerChunkCache` ticks every simulated chunk (`forEachBlockTickingChunk` → `DistanceManager.forEachEntityTickingChunk`) with no player-distance check, so they get random ticks and rain/snow ticks (`ServerLevel#tickChunk` → `tickPrecipitation`). Natural mob spawning still needs a player nearby.
+- **`/forceload add`** takes at most 256 chunks per command. It generates the chunks it adds before returning, so the command itself can be one very long tick (up to 9 s here while adding 441 chunks in four commands).
+- **`execute if loaded <pos>`** is true only once the chunk is `ENTITY_TICKING` and its entities are loaded (`ExecuteCommand#isChunkLoaded`). A datapack function of `execute unless loaded ... run return 0` lines ending in `return 1` tells a script when generation is done: the console logs "Function <id> returned 1".
+- **Data pack format in 26.3:** `SharedConstants.DATA_PACK_FORMAT_MAJOR = 121`. `pack.mcmeta` needs `"min_format"` and `"max_format"` (no `pack_format`) for formats this new. A pack in `world/datapacks/` when a new world is created is enabled automatically.
+- **Dedicated server properties for benchmarks:** `pause-when-empty-seconds=0` (the default 60 pauses ticking on an empty server), `max-tick-time=-1` (no watchdog while chunks generate). `save-off` stops autosaves during the measurement.
+- **Sodium 0.9.4 (26.3)** runs on the Vulkan backend (lavapipe included). Its `LevelColorCache` keeps a box-blurred slice per `ColorResolver` and calls any registered resolver, so custom resolvers registered with Fabric's `ColorResolverRegistry` work; chunk meshes are rebuilt by vanilla's `levelExtractor.setSectionRangeDirty`. Blocks whose tint source isn't one of vanilla's are logged as "will not use per-vertex coloring": Sodium then colours them per block, like vanilla. Iris 1.12.3 turns off Sodium's sky mixin.
+- **Fast-forward ceiling:** `/time rate`'s maximum is 1000 clock ticks per server tick, so a day takes at least 1.2 s and a 112-day year about 135 s.
+
 ## Not verified yet
 
 - Whether a custom world clock (`almanac:year`) ticks on its own like the vanilla ones (it should, since `ServerClockManager.init` creates an instance for every registry entry) and how it is saved.
 - How a custom world clock is saved (see above).
-- How Sodium (once it has a 26.3 build) handles custom colour resolvers and `LevelExtractor.setSectionRangeDirty`.
