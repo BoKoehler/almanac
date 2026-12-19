@@ -83,13 +83,24 @@ From `net.minecraft.world.level.biome.Biome`:
 
 - `LevelReader.getNoiseBiome` (behind `level.getBiome(pos)`) asks for the chunk with `load = false` and, if it isn't loaded, falls back to `getUncachedNoiseBiome`, which computes the biome from the biome source. So `getBiome` never loads or generates a chunk, though an unloaded position costs a biome-source evaluation.
 - `Biome#getPrecipitationAt(pos, seaLevel)` is public; `Level#getSeaLevel()`.
+- `ChunkSource#getChunkNow(x, z)` returns a loaded chunk or null and never loads. `ServerChunkCache#getChunkNow` returns null off the server thread, so it is safe to call from anywhere. `ChunkAccess#getNoiseBiome(quartX, quartY, quartZ)` reads a chunk's own biomes (quart = block >> 2, y clamped to the chunk's height).
+- `Registry#wrapAsHolder(value)` turns a bare `Biome` back into a `Holder<Biome>` (`level.registryAccess().lookupOrThrow(Registries.BIOME)`).
 
 ## Weather
 
 - Weather state lives in `net.minecraft.world.level.saveddata.WeatherData` (server-wide): `server.getWeatherData()` and `serverLevel.getWeatherData()`.
-- `MinecraftServer#setWeatherParameters(clearTime, rainTime, raining, thundering)` is what `/weather` uses (not yet read in detail).
-- `ServerLevel#advanceWeatherCycle()` (private) runs vanilla's random weather when `GameRules.ADVANCE_WEATHER` (`advance_weather`) is on. `resetWeatherCycle()` is public.
-- `Level#isRainingAt(pos)` and `ServerLevel#tickPrecipitation(pos)` (snow layers and ice during precipitation) exist; not yet read in detail.
+- `WeatherData` getters and setters: `get/setClearWeatherTime`, `get/setRainTime`, `get/setThunderTime`, `is/setRaining`, `is/setThundering`. One `WeatherData` is shared by every level where `Level#canHaveWeather()` (sky light, no ceiling, not the End): in vanilla only the overworld.
+- `MinecraftServer#setWeatherParameters(clearTime, rainTime, raining, thundering)` sets all five fields, with `thunderTime = rainTime`. `/weather clear [d]` calls it with `(d, 0, false, false)`, `/weather rain [d]` with `(0, d, true, false)`, `/weather thunder [d]` with `(0, d, true, true)`. Default durations: `ServerLevel.RAIN_DELAY` 12,000–180,000 for clear, `RAIN_DURATION` 12,000–24,000 for rain, `THUNDER_DURATION` 3,600–15,600 for thunder. A bare number is ticks.
+- `ServerLevel#advanceWeatherCycle()` (private, every level tick, only while `GameRules.ADVANCE_WEATHER` (`advance_weather`) is on):
+  - while `clearWeatherTime > 0`: counts it down and forces clear; the rain and thunder timers are held at 0 or 1;
+  - otherwise the rain and thunder timers count down on their own; at 0 the state flips and a new random duration is drawn. So when a clear spell ends it starts raining at once.
+  - Then `rainLevel`/`thunderLevel` move 0.01 per tick towards the flags and are broadcast. Every level with weather runs this, so with two such levels the timers count down twice per tick.
+- Sleeping: after the clock moves to the wake-up marker, `if (advance_weather && isRaining()) resetWeatherCycle()`, which sets the rain and thunder timers to 0 and both flags false, leaving `clearWeatherTime` alone. `resetWeatherCycle()` is public.
+- **Where rain or snow is decided** (callers of `Biome#getPrecipitationAt(pos, seaLevel)`, which returns NONE without `has_precipitation`, else SNOW below vanilla's 0.15, else RAIN):
+  - `Level#precipitationAt(pos)`: NONE unless raining, sky visible and at or above the motion-blocking heightmap; behind `isRainingAt` and happy ghast healing.
+  - `ClientLevel#getPrecipitationAt(pos)`: NONE if the chunk isn't loaded; used by `WeatherEffectRenderer` (per column, at the camera's y) and the rain splash particles and sounds.
+  - `ServerLevel#tickPrecipitation(pos)`: `biome.shouldFreeze(level, belowPos)` (ice), `biome.shouldSnow(level, topPos)` (snow layers; it calls `getPrecipitationAt` itself), and `biome.getPrecipitationAt(belowPos, seaLevel)` for `Block#handlePrecipitation` (cauldrons).
+  - World generation calls `coldEnoughToSnow`/`shouldFreeze`/`shouldSnow` on `WorldGenRegion` directly, never the three methods above.
 
 - `Level#getRainLevel(partialTick)` and `getThunderLevel(partialTick)` (0 to 1) work on both sides; `isRaining()` is rain level above 0.2.
 
@@ -102,6 +113,7 @@ From `net.minecraft.world.level.biome.Biome`:
   - Sync predicates: `all()`, `targetOnly()`, `allButTarget()`. Global attachments are sent to each player on join (`AttachmentSync`) and again on every `setAttached`.
   - Prefer immutable values (records) and replace them with `setAttached`. For chunk targets that hold mutable data, call `chunk.markUnsaved()` yourself.
   - Global attachments are saved through a `SavedData` that the API registers on `MinecraftServer`.
+  - `removeAttached(type)` deletes a value (used for the weather hold).
 
 ## Fabric events and commands
 
@@ -166,6 +178,5 @@ Set up and verified Dec 2026 (Loom 1.20.2 `FabricApiTesting`, Fabric API `fabric
 ## Not verified yet
 
 - Whether a custom world clock (`almanac:year`) ticks on its own like the vanilla ones (it should, since `ServerClockManager.init` creates an instance for every registry entry) and how it is saved.
-- Vanilla snow and ice placement in `ServerLevel#tickPrecipitation` and where to switch it off.
-- How `/weather` and sleeping change `WeatherData`.
+- How a custom world clock is saved (see above).
 - Block tint sources for grass and foliage in detail, and how chunk re-meshing is triggered.

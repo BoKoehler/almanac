@@ -7,6 +7,7 @@ import io.github.bokoehler.almanac.content.AlmanacCommands;
 import io.github.bokoehler.almanac.debug.FastForward;
 import io.github.bokoehler.almanac.debug.TickTimeLogger;
 import io.github.bokoehler.almanac.world.BiomeClimates;
+import io.github.bokoehler.almanac.world.WeatherAuthority;
 import io.github.bokoehler.almanac.world.WorldClimate;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.loader.api.FabricLoader;
@@ -29,6 +30,7 @@ public final class Almanac implements ModInitializer {
 		AlmanacCalendar.register();
 		BiomeClimates.register();
 		WorldClimate.register();
+		WeatherAuthority.register();
 		AlmanacCommands.register();
 		TickTimeLogger.register();
 		FastForward.register();

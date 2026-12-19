@@ -16,6 +16,21 @@ public enum Feature {
 	 */
 	ADVANCE_SEASONS("calendar.advance_seasons", EnumSet.allOf(Preset.class)),
 
+	/**
+	 * Almanac plans the weather from the climate and the year's personality and applies the plan to
+	 * vanilla's weather, which also makes forecasts possible. {@code /weather}, sleeping and the
+	 * {@code advance_weather} game rule still work. When off, vanilla's random weather runs; the weather
+	 * log keeps recording either way.
+	 */
+	WEATHER_SCHEDULE("weather.schedule", EnumSet.allOf(Preset.class)),
+
+	/**
+	 * Rain or snow by Almanac's temperature instead of the biome's fixed one: snow in a plains winter,
+	 * rain in a snowy taiga summer, no rain in a jungle's dry season. Vanilla's own snow and ice only form
+	 * where both agree it is cold.
+	 */
+	SEASONAL_PRECIPITATION("weather.seasonal_precipitation", EnumSet.allOf(Preset.class)),
+
 	/** Logs average and worst server tick times at a fixed interval. A debugging aid, off in every preset. */
 	TICK_LOGGER("debug.tick_logger", EnumSet.noneOf(Preset.class));
 

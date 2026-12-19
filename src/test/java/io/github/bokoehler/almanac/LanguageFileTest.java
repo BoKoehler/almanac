@@ -5,6 +5,8 @@ import com.google.gson.JsonParser;
 import io.github.bokoehler.almanac.calendar.Season;
 import io.github.bokoehler.almanac.calendar.SubSeason;
 import io.github.bokoehler.almanac.climate.ClimateZone;
+import io.github.bokoehler.almanac.climate.WeatherState;
+import io.github.bokoehler.almanac.climate.Wind;
 import io.github.bokoehler.almanac.climate.YearTrait;
 import org.junit.jupiter.api.Test;
 
@@ -23,7 +25,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 class LanguageFileTest {
 	private static final Path LANG = Path.of("src/main/resources/assets/almanac/lang/en_us.json");
 	private static final Pattern LITERAL_KEY = Pattern.compile("translatableWithFallback\\(\\s*\"([a-z0-9_.]+)\"");
-	private static final Pattern REPORT_LINE = Pattern.compile("\\bline\\(\"([a-z0-9_.]+)\"");
+	/** {@code line("key", ...)} in a report class, but not {@code ClimateReport.line(...)} called from another one. */
+	private static final Pattern REPORT_LINE = Pattern.compile("(?<![.\\w])line\\(\"([a-z0-9_.]+)\"");
 
 	@Test
 	void everyKeyInTheCodeIsInTheLanguageFile() throws IOException {
@@ -38,10 +41,12 @@ class LanguageFileTest {
 						check(lang, literal.group(1), missing);
 					}
 				}
-				if (file.endsWith("ClimateReport.java")) {
+				String prefix = file.endsWith("ClimateReport.java") ? "commands.almanac.here."
+						: file.endsWith("WeatherReport.java") ? "commands.almanac.weather." : null;
+				if (prefix != null) {
 					Matcher line = REPORT_LINE.matcher(source);
 					while (line.find()) {
-						check(lang, "commands.almanac.here." + line.group(1), missing);
+						check(lang, prefix + line.group(1), missing);
 					}
 				}
 			}
@@ -60,6 +65,21 @@ class LanguageFileTest {
 		}
 		for (String precipitation : List.of("rain", "snow", "none")) {
 			check(lang, "almanac.precipitation." + precipitation, missing);
+		}
+		check(lang, "commands.almanac.here.weather", missing);
+		for (WeatherState state : WeatherState.values()) {
+			check(lang, "almanac.weather." + state.id(), missing);
+		}
+		check(lang, "almanac.weather.unknown", missing);
+		for (String slot : List.of("morning", "afternoon", "evening", "night")) {
+			check(lang, "almanac.slot." + slot, missing);
+		}
+		for (Wind.Force force : Wind.Force.values()) {
+			check(lang, "almanac.wind." + force.id(), missing);
+		}
+		for (String point : List.of("n", "ne", "e", "se", "s", "sw", "w", "nw")) {
+			check(lang, "almanac.direction." + point, missing);
+			assertEquals(point, new Wind(List.of("n", "ne", "e", "se", "s", "sw", "w", "nw").indexOf(point) * 45.0, 0.5).compassPoint());
 		}
 		assertEquals(List.of(), missing, "keys missing from " + LANG);
 	}

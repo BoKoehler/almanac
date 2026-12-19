@@ -15,9 +15,9 @@ final class ClientBiomeClimates {
 
 	static void register() {
 		ClientConfigurationNetworking.registerGlobalReceiver(BiomeClimatesPayload.TYPE,
-				(payload, context) -> BiomeClimates.setClientTable(BiomeClimateTable.received(payload.profiles())));
+				(payload, context) -> BiomeClimates.setClientTable(BiomeClimateTable.received(payload.profiles(), payload.thinWater())));
 		ClientPlayNetworking.registerGlobalReceiver(BiomeClimatesPayload.TYPE,
-				(payload, context) -> BiomeClimates.setClientTable(BiomeClimateTable.received(payload.profiles())));
+				(payload, context) -> BiomeClimates.setClientTable(BiomeClimateTable.received(payload.profiles(), payload.thinWater())));
 		ClientConfigurationConnectionEvents.INIT.register((listener, client) -> BiomeClimates.setClientTable(null));
 		ClientConfigurationConnectionEvents.DISCONNECT.register((listener, client) -> BiomeClimates.setClientTable(null));
 		ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> BiomeClimates.setClientTable(null));

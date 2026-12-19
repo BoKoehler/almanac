@@ -10,7 +10,8 @@
     "fabric-gametest": [
       "io.github.bokoehler.almanac.gametest.CalendarGameTests",
       "io.github.bokoehler.almanac.gametest.BiomeClimateGameTests",
-      "io.github.bokoehler.almanac.gametest.DebugToolGameTests"
+      "io.github.bokoehler.almanac.gametest.DebugToolGameTests",
+      "io.github.bokoehler.almanac.gametest.WeatherGameTests"
     ],
     "fabric-client-gametest": [
       "io.github.bokoehler.almanac.gametest.AlmanacClientGameTest"

@@ -27,6 +27,7 @@ public final class AlmanacCalendar {
 
 	/** Used before the server's calendar has reached a client. */
 	private static final CalendarDate FALLBACK = new CalendarDate(0, CalendarDate.DEFAULT_DAYS_PER_SEASON);
+	private static final CalendarState FALLBACK_STATE = new CalendarState(0, CalendarDate.DEFAULT_DAYS_PER_SEASON, 0);
 
 	private AlmanacCalendar() {
 	}
@@ -40,6 +41,15 @@ public final class AlmanacCalendar {
 	public static CalendarDate today(Level level) {
 		CalendarState state = level.globalAttachments().getAttached(STATE);
 		return state == null ? FALLBACK : state.date();
+	}
+
+	/** The whole calendar state on either side; on a client the last synced one, or a fresh calendar before that. */
+	public static CalendarState state(Level level) {
+		if (!level.isClientSide() && level.getServer() != null) {
+			return state(level.getServer());
+		}
+		CalendarState state = level.globalAttachments().getAttached(STATE);
+		return state == null ? FALLBACK_STATE : state;
 	}
 
 	/** Today's date on the server. */
@@ -72,15 +82,16 @@ public final class AlmanacCalendar {
 			return;
 		}
 
-		CalendarState next = state.withLastClockDay(clockDay);
+		int days = DayCounter.daysToAdvance(state.lastClockDay(), clockDay);
+		CalendarState next = state.withLastClockDay(clockDay).plusElapsedDays(days);
 		if (Almanac.config().isEnabled(Feature.ADVANCE_SEASONS)) {
-			next = next.withDate(state.date().plusDays(DayCounter.daysToAdvance(state.lastClockDay(), clockDay)));
+			next = next.withDate(state.date().plusDays(days));
 		}
 		update(server, state, next);
 	}
 
-	/** The saved state, created on first use with day 0 starting at the current clock day. */
-	private static CalendarState state(MinecraftServer server) {
+	/** The saved state on the server, created on first use with day 0 starting at the current clock day. */
+	public static CalendarState state(MinecraftServer server) {
 		@Nullable CalendarState state = server.globalAttachments().getAttached(STATE);
 		if (state == null) {
 			long clockDay = DayCounter.clockDay(server.overworld().getOverworldClockTime());

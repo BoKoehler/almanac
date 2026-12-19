@@ -4,7 +4,7 @@ A seasons mod for Minecraft 26.3 (Fabric). One climate engine works out temperat
 
 ## Status
 
-Phase 1, tasks 1–4 of 10. The mod keeps a seasonal calendar (`/almanac date`), has its climate engine (the math for temperature, rain and daylight through the year), gives every biome a climate (`/almanac biome`), and shows the live climate wherever you stand (`/almanac here` and the F3 screen). Nothing in the world changes with the season yet. Next up: the weather authority, which decides each day's weather and makes rain turn to snow in the cold.
+Phase 1, tasks 1–5 of 10. The mod keeps a seasonal calendar (`/almanac date`), has its climate engine (the math for temperature, rain and daylight through the year), gives every biome a climate (`/almanac biome`), and shows the live climate wherever you stand (`/almanac here` and the F3 screen). It now decides the weather: rain comes in spells, storms mostly on summer afternoons, and the year's character makes springs wetter or summers drier. Rain turns to snow wherever Almanac's temperature is below freezing (a plains winter night, a mountain top), and jungles have a dry season. Next up: the year timeline for sky, fog and sound.
 
 ## Play-testing on your PC
 
@@ -49,6 +49,8 @@ On Windows, use `gradlew.bat runClient` instead of `./gradlew runClient`. The fi
 - `preset`: `SCENERY`, `COZY` (default), `SURVIVAL` or `HARDCORE`. Decides which features are on by default.
 - `features`: one entry per feature, set to `preset` (follow the preset), `on` or `off`.
 - `calendar.daysPerSeason`: how many days each season lasts (default 28, 3 to 120). Changing it keeps the current season and how far through it you are.
+- `weather.rainFrequency`: how often it rains compared with normal (default 1, about as often as vanilla; 0 never, up to 3).
+- Weather features: `weather.schedule` (Almanac decides the weather; off means vanilla's random weather) and `weather.seasonal_precipitation` (rain or snow by Almanac's temperature).
 - `debug`: settings for debugging tools. Turn on `debug.tick_logger` to log server tick times every `tickLogIntervalSeconds`.
 
 ## Commands
@@ -57,10 +59,13 @@ On Windows, use `gradlew.bat runClient` instead of `./gradlew runClient`. The fi
 - `/almanac date set <spring|summer|autumn|winter> [day]` (operators): jumps to that season of the current year.
 - `/almanac date add <days>` (operators): moves the calendar forward.
 - `/almanac biome [biome]`: shows a biome's climate profile (zone, yearly mean, seasonal swing, day/night range, moisture); without a biome, the one you're standing in.
-- `/almanac here`: everything about the climate where you stand: temperature now and today's range, what it's made of, wetness, daylight, this year's character, and rain or snow.
+- `/almanac here`: everything about the climate where you stand: temperature now and today's range, what it's made of, wetness, daylight, this year's character, what falls there when it rains, and the weather and wind.
+- `/almanac weather` (operators): the weather now and as planned, today's plan and what actually happened, and the plan for the next three days.
 - `/almanac fastforward <days> [seconds_per_day]` (operators): a time-lapse. The sun races across the sky and the calendar counts every day; it stops at the same time of day, `days` later. Default 2 seconds per day, fastest 1.2. `/almanac fastforward stop` stops it early.
 
-**F3 screen:** press F3 + F6, search "almanac" and switch on `almanac_calendar` and `almanac_climate` to see the date and the live climate on the debug screen.
+**F3 screen:** press F3 + F6, search "almanac" and switch on `almanac_calendar` and `almanac_climate` to see the date, the live climate and the weather on the debug screen.
+
+**Weather:** `/weather` still works. Almanac steps back until it runs out, then goes back to its plan; sleeping through rain keeps the rest of the morning dry. The `advance_weather` game rule stops Almanac's weather as it stops vanilla's. Deserts, savannas and badlands never get rain, as in vanilla.
 
 One calendar day passes each time the overworld rolls over to a new day. Sleeping, or skipping time forward with `/time`, counts as one day. Setting the time backward never changes the date.
 

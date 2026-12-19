@@ -5,8 +5,14 @@ import io.github.bokoehler.almanac.calendar.CalendarDate;
 import io.github.bokoehler.almanac.calendar.CalendarState;
 import io.github.bokoehler.almanac.calendar.DayCounter;
 import io.github.bokoehler.almanac.calendar.Season;
+import io.github.bokoehler.almanac.climate.WeatherRecord;
+import io.github.bokoehler.almanac.climate.WeatherSchedule;
+import io.github.bokoehler.almanac.climate.WeatherState;
 import io.github.bokoehler.almanac.debug.FastForward;
 import io.github.bokoehler.almanac.debug.FastForwardSpeed;
+import io.github.bokoehler.almanac.world.WeatherAuthority;
+import io.github.bokoehler.almanac.world.WeatherForecast;
+import io.github.bokoehler.almanac.world.WeatherHold;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
@@ -19,19 +25,20 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.clock.ServerClockManager;
 import net.minecraft.world.clock.WorldClock;
 import net.minecraft.world.clock.WorldClocks;
+import net.minecraft.world.level.saveddata.WeatherData;
 
 /**
  * Server-side tests for the calendar. Run with {@code ./gradlew runGameTest} (also part of
  * {@code ./gradlew build}).
  *
  * <p>Tests in one batch run at the same time and share one server, so every step that changes the
- * clock or the date (including {@code /almanac fastforward}) lives in the single ordered sequence of
- * {@link #calendarFollowsTheClockAndCommands}.
+ * clock, the date or the weather (including {@code /almanac fastforward} and the weather authority's
+ * takeover rules) lives in the single ordered sequence of {@link #calendarFollowsTheClockAndCommands}.
  */
 public class CalendarGameTests {
 	private static final long DAY = DayCounter.TICKS_PER_DAY;
 
-	@GameTest(maxTicks = 300)
+	@GameTest(maxTicks = 800)
 	public void calendarFollowsTheClockAndCommands(GameTestHelper helper) {
 		MinecraftServer server = helper.getLevel().getServer();
 		ServerClockManager clocks = server.clockManager();
@@ -39,11 +46,13 @@ public class CalendarGameTests {
 		CommandSourceStack console = server.createCommandSourceStack().withSuppressedOutput();
 		long[] day = new long[1];
 		long[] start = new long[1];
+		long[] elapsed = new long[1];
 
 		helper.startSequence()
 				// The day counter: one day per forward rollover, however far the clock jumps.
 				.thenExecute(() -> {
 					day[0] = AlmanacCalendar.today(server).day();
+					elapsed[0] = AlmanacCalendar.state(server).elapsedDays();
 					clocks.setTotalTicks(overworld, nextDayStart(helper) + 100);
 				})
 				.thenIdle(2)
@@ -91,13 +100,78 @@ public class CalendarGameTests {
 					long target = start[0] + 3 * DAY;
 					helper.assertTrue(end >= target && end <= target + 5, "the clock should stop on " + target + " (same time of day), was " + end);
 					helper.assertValueEqual(clocks.getInstance(overworld).rate(), 1.0F, "clock rate after fast-forwarding");
+					helper.assertValueEqual(AlmanacCalendar.state(server).elapsedDays(), elapsed[0] + 6,
+							"elapsed days after three rollovers and three fast-forwarded days (setting the date doesn't count)");
 				})
+				// The weather authority applies the plan...
+				.thenIdle(2)
+				.thenExecute(() -> expectPlannedWeather(helper, server, "after the fast-forward"))
+				// ...steps back for /weather until it runs out...
+				.thenExecute(() -> server.getCommands().performPrefixedCommand(console, "weather thunder 2000"))
+				.thenIdle(2)
+				.thenExecute(() -> {
+					helper.assertTrue(server.getWeatherData().isThundering(), "/weather thunder should stand");
+					helper.assertValueEqual(WeatherAuthority.hold(server), new WeatherHold(WeatherHold.Until.RAIN_TIMER_ENDS, 0, 0),
+							"hold after /weather thunder");
+					int today = WeatherAuthority.log(server).get(AlmanacCalendar.state(server).elapsedDays());
+					helper.assertTrue(WeatherRecord.has(today, WeatherRecord.OVERRIDDEN), "today's log should say the weather was overridden");
+					server.getCommands().performPrefixedCommand(console, "weather clear 100");
+				})
+				.thenIdle(2)
+				.thenExecute(() -> helper.assertValueEqual(WeatherAuthority.hold(server),
+						new WeatherHold(WeatherHold.Until.CLEAR_TIMER_ENDS, 0, 0), "hold after /weather clear 100"))
+				.thenWaitUntil(() -> helper.assertTrue(WeatherAuthority.hold(server) == null, "Almanac should take over once /weather clear runs out"))
+				.thenExecute(() -> expectPlannedWeather(helper, server, "after /weather clear ran out"))
+				// ...and keeps the rest of the slot dry after sleeping through rain.
+				.thenExecute(() -> server.setWeatherParameters(0, 5000, true, false))
+				.thenIdle(2)
+				.thenExecute(() -> {
+					helper.assertValueEqual(WeatherAuthority.hold(server), new WeatherHold(WeatherHold.Until.RAIN_TIMER_ENDS, 0, 0),
+							"hold after another mod started rain");
+					helper.getLevel().resetWeatherCycle();
+				})
+				.thenIdle(2)
+				.thenExecute(() -> {
+					WeatherHold hold = WeatherAuthority.hold(server);
+					helper.assertTrue(hold != null && hold.until() == WeatherHold.Until.SLOT_ENDS, "hold after waking up from rain: " + hold);
+					helper.assertFalse(server.getWeatherData().isRaining(), "waking up should leave it dry");
+					long now = clocks.getInstance(overworld).totalTicks();
+					clocks.setTotalTicks(overworld, (Math.floorDiv(now, WeatherSchedule.TICKS_PER_SLOT) + 1) * WeatherSchedule.TICKS_PER_SLOT + 10);
+				})
+				.thenIdle(2)
+				.thenExecute(() -> {
+					helper.assertTrue(WeatherAuthority.hold(server) == null, "Almanac should take over when the next slot starts");
+					expectPlannedWeather(helper, server, "in the slot after waking up");
+				})
+				// The advance_weather game rule pauses Almanac as it pauses vanilla.
+				.thenExecute(() -> {
+					server.getCommands().performPrefixedCommand(console, "gamerule advance_weather false");
+					server.setWeatherParameters(0, 50_000, true, true);
+				})
+				.thenIdle(3)
+				.thenExecute(() -> {
+					helper.assertTrue(server.getWeatherData().isThundering(), "weather set while advance_weather is off should stay");
+					helper.assertTrue(WeatherAuthority.hold(server) == null, "no hold while advance_weather is off");
+					server.getCommands().performPrefixedCommand(console, "gamerule advance_weather true");
+				})
+				.thenIdle(2)
+				.thenExecute(() -> expectPlannedWeather(helper, server, "after advance_weather was turned back on"))
 				.thenSucceed();
+	}
+
+	/** Vanilla's weather should be what Almanac planned for this slot. */
+	private static void expectPlannedWeather(GameTestHelper helper, MinecraftServer server, String when) {
+		long elapsed = AlmanacCalendar.state(server).elapsedDays();
+		int slot = WeatherSchedule.slot(DayCounter.fractionOfDay(server.overworld().getOverworldClockTime()));
+		WeatherState planned = WeatherForecast.planned(server, elapsed, slot);
+		WeatherData data = server.getWeatherData();
+		WeatherState actual = data.isRaining() ? (data.isThundering() ? WeatherState.THUNDER : WeatherState.RAIN) : WeatherState.CLEAR;
+		helper.assertValueEqual(actual, planned, "weather " + when + " (day " + elapsed + ", slot " + slot + ")");
 	}
 
 	@GameTest
 	public void calendarStateSurvivesSavingAndSyncing(GameTestHelper helper) {
-		CalendarState state = new CalendarState(1234, 31, 98765);
+		CalendarState state = new CalendarState(1234, 31, 98765, 2000);
 
 		Tag saved = CalendarState.CODEC.encodeStart(NbtOps.INSTANCE, state).getOrThrow();
 		CalendarState loaded = CalendarState.CODEC.parse(NbtOps.INSTANCE, saved).getOrThrow();

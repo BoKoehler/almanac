@@ -45,7 +45,7 @@ public class DebugToolGameTests {
 		ServerLevel level = helper.getLevel();
 		BlockPos pos = helper.absolutePos(BlockPos.ZERO);
 		List<Component> lines = ClimateReport.lines(level, pos);
-		helper.assertValueEqual(lines.size(), 8, "lines in the /almanac here report");
+		helper.assertValueEqual(lines.size(), 9, "lines in the /almanac here report");
 
 		CommandSourceStack source = level.getServer().createCommandSourceStack()
 				.withLevel(level).withPosition(Vec3.atCenterOf(pos)).withSuppressedOutput();

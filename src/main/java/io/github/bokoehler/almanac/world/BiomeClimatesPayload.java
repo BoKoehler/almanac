@@ -13,14 +13,17 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.biome.Biome;
 
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Sends the server's biome climate table to a player, so the client works out the same temperatures
  * (and so the same rain and snow) as the server. Sent during configuration when a player joins and
  * again to everyone after {@code /reload}. About 5 KB for vanilla's biomes.
  */
-public record BiomeClimatesPayload(Map<ResourceKey<Biome>, ClimateProfile> profiles) implements CustomPacketPayload {
+public record BiomeClimatesPayload(Map<ResourceKey<Biome>, ClimateProfile> profiles, Set<ResourceKey<Biome>> thinWater)
+		implements CustomPacketPayload {
 	public static final Type<BiomeClimatesPayload> TYPE = new Type<>(Almanac.id("biome_climates"));
 	private static final int MAX_BIOMES = 65_536;
 
@@ -44,13 +47,18 @@ public record BiomeClimatesPayload(Map<ResourceKey<Biome>, ClimateProfile> profi
 			ByteBufCodecs.DOUBLE, ClimateProfile::moisture,
 			ClimateProfile::new);
 
-	public static final StreamCodec<ByteBuf, BiomeClimatesPayload> CODEC = ByteBufCodecs
-			.<ByteBuf, ResourceKey<Biome>, ClimateProfile, Map<ResourceKey<Biome>, ClimateProfile>>map(
-					HashMap::new, ResourceKey.streamCodec(Registries.BIOME), PROFILE, MAX_BIOMES)
-			.map(BiomeClimatesPayload::new, BiomeClimatesPayload::profiles);
+	public static final StreamCodec<ByteBuf, BiomeClimatesPayload> CODEC = StreamCodec.composite(
+			ByteBufCodecs.<ByteBuf, ResourceKey<Biome>, ClimateProfile, Map<ResourceKey<Biome>, ClimateProfile>>map(
+					HashMap::new, ResourceKey.streamCodec(Registries.BIOME), PROFILE, MAX_BIOMES),
+			BiomeClimatesPayload::profiles,
+			ByteBufCodecs.<ByteBuf, ResourceKey<Biome>, Set<ResourceKey<Biome>>>collection(
+					HashSet::new, ResourceKey.streamCodec(Registries.BIOME), MAX_BIOMES),
+			BiomeClimatesPayload::thinWater,
+			BiomeClimatesPayload::new);
 
 	public BiomeClimatesPayload {
 		profiles = Map.copyOf(profiles);
+		thinWater = Set.copyOf(thinWater);
 	}
 
 	@Override

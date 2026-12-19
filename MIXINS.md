@@ -6,4 +6,6 @@ Configs: `src/main/resources/almanac.mixins.json` (common, package `io.github.bo
 
 | Mixin | Target | Side | Why |
 | --- | --- | --- | --- |
-| _none yet_ | | | |
+| `LevelMixin` | `Level#precipitationAt` (wraps its `Biome#getPrecipitationAt` call) | common | Rain, snow or nothing by Almanac's temperature for wet entities, lightning, fire and the rest of `isRainingAt` (`SeasonalPrecipitation`) |
+| `ServerLevelMixin` | `ServerLevel#tickPrecipitation` (wraps `Biome#shouldFreeze`, `Biome#shouldSnow` and `Biome#getPrecipitationAt`) | common | Cauldrons fill with what Almanac says falls; vanilla's own ice and snow layers form only where Almanac also says it is cold, until Phase 2's snow system replaces them |
+| `ClientLevelMixin` | `ClientLevel#getPrecipitationAt` (wraps its `Biome#getPrecipitationAt` call) | client | Draws and plays the rain or snow the server decides, by the same temperature |

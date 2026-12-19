@@ -9,6 +9,7 @@ import io.github.bokoehler.almanac.climate.ClimateModel;
 import io.github.bokoehler.almanac.climate.ClimateProfile;
 import io.github.bokoehler.almanac.climate.ClimateSeed;
 import io.github.bokoehler.almanac.climate.YearVariation;
+import io.github.bokoehler.almanac.config.Feature;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentRegistry;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentSyncPredicate;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentType;
@@ -35,7 +36,19 @@ public final class WorldClimate {
 	}
 
 	public static void register() {
-		ServerLifecycleEvents.SERVER_STARTED.register(WorldClimate::settings);
+		ServerLifecycleEvents.SERVER_STARTED.register(WorldClimate::refreshSettings);
+	}
+
+	/** Works the settings out again from the world seed and the config, and syncs them if they changed. */
+	public static ClimateSettings refreshSettings(MinecraftServer server) {
+		ClimateSettings settings = new ClimateSettings(
+				ClimateSeed.fromWorldSeed(server.overworld().getSeed()),
+				DEFAULT_VARIATION_STRENGTH,
+				Almanac.config().isEnabled(Feature.SEASONAL_PRECIPITATION));
+		if (!settings.equals(server.globalAttachments().getAttached(SETTINGS))) {
+			server.globalAttachments().setAttached(SETTINGS, settings);
+		}
+		return settings;
 	}
 
 	/** The climate settings: on the server worked out from the world seed, on a client as last synced. */
@@ -49,11 +62,7 @@ public final class WorldClimate {
 
 	public static ClimateSettings settings(MinecraftServer server) {
 		ClimateSettings settings = server.globalAttachments().getAttached(SETTINGS);
-		if (settings == null) {
-			settings = new ClimateSettings(ClimateSeed.fromWorldSeed(server.overworld().getSeed()), DEFAULT_VARIATION_STRENGTH);
-			server.globalAttachments().setAttached(SETTINGS, settings);
-		}
-		return settings;
+		return settings == null ? refreshSettings(server) : settings;
 	}
 
 	public static YearVariation variation(Level level) {

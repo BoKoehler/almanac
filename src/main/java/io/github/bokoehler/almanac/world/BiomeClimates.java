@@ -11,11 +11,13 @@ import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.fabricmc.fabric.api.resource.v1.DataResourceStore;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.biome.Biome;
+import org.jspecify.annotations.Nullable;
 
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -29,7 +31,7 @@ public final class BiomeClimates {
 	private static volatile BiomeClimateTable serverTable;
 	private static volatile BiomeClimateTable clientTable;
 	/** Profiles for biomes no table knows, classified on first use. Cleared whenever a table changes. */
-	private static final Map<Biome, ClimateProfile> FALLBACK = new ConcurrentHashMap<>();
+	private static final Map<Biome, BiomeClimateTable.Entry> FALLBACK = new ConcurrentHashMap<>();
 
 	private BiomeClimates() {
 	}
@@ -64,14 +66,44 @@ public final class BiomeClimates {
 
 	/** The climate profile of a biome, on either side. Never null. */
 	public static ClimateProfile profile(Level level, Holder<Biome> biome) {
-		BiomeClimateTable table = level.isClientSide() ? clientTable : serverTable;
+		return entry(level, biome).profile();
+	}
+
+	/** The climate of a biome, on either side. Never null. */
+	public static BiomeClimateTable.Entry entry(Level level, Holder<Biome> biome) {
+		BiomeClimateTable table = table(level);
 		if (table != null) {
-			ClimateProfile profile = table.get(biome);
-			if (profile != null) {
-				return profile;
+			BiomeClimateTable.Entry entry = table.entry(biome);
+			if (entry != null) {
+				return entry;
 			}
 		}
 		return fallback(level.registryAccess(), biome);
+	}
+
+	/**
+	 * The climate of a biome object, on either side. Never null. For hot paths that have the biome but
+	 * not its holder: after the first lookup of each biome this is one identity-map read.
+	 */
+	public static BiomeClimateTable.Entry entry(Level level, Biome biome) {
+		BiomeClimateTable table = table(level);
+		if (table != null) {
+			BiomeClimateTable.Entry cached = table.cached(biome);
+			if (cached != null) {
+				return cached;
+			}
+		} else {
+			BiomeClimateTable.Entry cached = FALLBACK.get(biome);
+			if (cached != null) {
+				return cached;
+			}
+		}
+		return entry(level, level.registryAccess().lookupOrThrow(Registries.BIOME).wrapAsHolder(biome));
+	}
+
+	/** The table for this side, or {@code null} before the server has built or sent one. */
+	public static @Nullable BiomeClimateTable table(Level level) {
+		return level.isClientSide() ? clientTable : serverTable;
 	}
 
 	public static BiomeClimateTable serverTable() {
@@ -100,10 +132,10 @@ public final class BiomeClimates {
 	}
 
 	private static BiomeClimatesPayload payload() {
-		return new BiomeClimatesPayload(serverTable.profiles());
+		return new BiomeClimatesPayload(serverTable.profiles(), serverTable.thinWater());
 	}
 
-	private static ClimateProfile fallback(HolderLookup.Provider registries, Holder<Biome> biome) {
+	private static BiomeClimateTable.Entry fallback(HolderLookup.Provider registries, Holder<Biome> biome) {
 		return FALLBACK.computeIfAbsent(biome.value(), b -> BiomeClimateTable.classify(biome, registries));
 	}
 }

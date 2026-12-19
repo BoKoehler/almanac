@@ -4,8 +4,10 @@ import io.github.bokoehler.almanac.Almanac;
 import io.github.bokoehler.almanac.calendar.AlmanacCalendar;
 import io.github.bokoehler.almanac.calendar.CalendarDate;
 import io.github.bokoehler.almanac.climate.ClimateBreakdown;
+import io.github.bokoehler.almanac.climate.Wind;
 import io.github.bokoehler.almanac.climate.YearTrait;
 import io.github.bokoehler.almanac.climate.YearVariation;
+import io.github.bokoehler.almanac.world.WeatherForecast;
 import io.github.bokoehler.almanac.world.WorldClimate;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.debug.DebugScreenDisplayer;
@@ -55,7 +57,10 @@ final class AlmanacDebugEntries {
 		}
 	}
 
-	/** Temperature, wetness and daylight where the camera is, and the parts the temperature is made of. */
+	/**
+	 * Temperature, wetness and daylight where the camera is, the parts the temperature is made of, and the
+	 * weather: what falls here when it rains (as drawn) and the wind.
+	 */
 	private static final class ClimateEntry implements DebugScreenEntry {
 		@Override
 		public void display(DebugScreenDisplayer displayer, @Nullable Level serverOrClientLevel,
@@ -72,6 +77,11 @@ final class AlmanacDebugEntries {
 					climate.daylight() * 24.0));
 			displayer.addLine(String.format(Locale.ROOT, "Climate parts: mean %.1f, season %+.1f, year %+.1f, hour %+.1f, height %+.1f",
 					climate.mean(), climate.seasonal(), climate.yearCharacter(), climate.timeOfDay(), climate.altitude()));
+			String weather = level.isThundering() ? "thunder" : level.isRaining() ? "rain" : "clear";
+			String falls = level.getPrecipitationAt(camera.blockPosition()).name().toLowerCase(Locale.ROOT);
+			Wind wind = WeatherForecast.wind(level);
+			displayer.addLine(String.format(Locale.ROOT, "Weather: %s, when it rains here: %s · wind from %s, %s (%.2f)",
+					weather, falls, wind.compassPoint().toUpperCase(Locale.ROOT), wind.force().id(), wind.strength()));
 		}
 	}
 }

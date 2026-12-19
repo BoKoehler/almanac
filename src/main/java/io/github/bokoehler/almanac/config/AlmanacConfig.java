@@ -1,6 +1,7 @@
 package io.github.bokoehler.almanac.config;
 
 import io.github.bokoehler.almanac.calendar.CalendarDate;
+import io.github.bokoehler.almanac.climate.WeatherSchedule;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -22,6 +23,7 @@ public final class AlmanacConfig {
 	// Starts empty so validate() can tell when a file is missing features and needs rewriting.
 	private Map<String, Toggle> features = new LinkedHashMap<>();
 	private Calendar calendar = new Calendar();
+	private Weather weather = new Weather();
 	private Debug debug = new Debug();
 
 	/** Resolved on/off state per feature, indexed by ordinal. Not saved. */
@@ -45,6 +47,10 @@ public final class AlmanacConfig {
 
 	public Calendar calendar() {
 		return calendar;
+	}
+
+	public Weather weather() {
+		return weather;
 	}
 
 	public Debug debug() {
@@ -118,6 +124,12 @@ public final class AlmanacConfig {
 		}
 		changed |= calendar.clamp(messages);
 
+		if (weather == null) {
+			weather = new Weather();
+			changed = true;
+		}
+		changed |= weather.clamp(messages);
+
 		if (debug == null) {
 			debug = new Debug();
 			changed = true;
@@ -167,6 +179,31 @@ public final class AlmanacConfig {
 			}
 			messages.add("calendar.daysPerSeason must be " + CalendarDate.MIN_DAYS_PER_SEASON + "–" + CalendarDate.MAX_DAYS_PER_SEASON + "; using " + days + ".");
 			daysPerSeason = days;
+			return true;
+		}
+	}
+
+	/** Weather settings. */
+	public static final class Weather {
+		/**
+		 * How often it rains compared with Almanac's normal schedule (which rains about as often as
+		 * vanilla): 0 never, 1 normal, 3 three times as often (it never rains more than 85% of the time).
+		 */
+		private double rainFrequency = 1.0;
+
+		public double rainFrequency() {
+			return rainFrequency;
+		}
+
+		private boolean clamp(List<String> messages) {
+			double min = WeatherSchedule.MIN_RAIN_FREQUENCY;
+			double max = WeatherSchedule.MAX_RAIN_FREQUENCY;
+			double frequency = Double.isNaN(rainFrequency) ? 1.0 : Math.clamp(rainFrequency, min, max);
+			if (frequency == rainFrequency) {
+				return false;
+			}
+			messages.add("weather.rainFrequency must be " + min + "–" + max + "; using " + frequency + ".");
+			rainFrequency = frequency;
 			return true;
 		}
 	}

@@ -12,6 +12,7 @@ import io.github.bokoehler.almanac.climate.YearVariation;
 import io.github.bokoehler.almanac.content.AlmanacCommands;
 import io.github.bokoehler.almanac.world.BiomeClimateTable;
 import io.github.bokoehler.almanac.world.BiomeClimates;
+import io.github.bokoehler.almanac.world.SeasonalPrecipitation;
 import io.github.bokoehler.almanac.world.WorldClimate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
@@ -64,10 +65,28 @@ public final class ClimateReport {
 				twoPlaces(now.seasonalWetness()), twoPlaces(now.yearWetness())));
 		lines.add(line("daylight", "Daylight: %s h · clouds %s%%",
 				number(now.daylight() * 24.0), Math.round(now.cloudiness() * 100)));
-		lines.add(line("precipitation", "Rain or snow here: %s by Almanac, %s by vanilla (Almanac takes over in a later update)",
-				precipitation(now.temperature() < 0.0 ? "snow" : "rain"),
-				precipitation(biome.value().getPrecipitationAt(pos, level.getSeaLevel()).name().toLowerCase(Locale.ROOT))));
+		lines.add(precipitationLine(level, biome, pos));
+		lines.add(WeatherReport.nowLine(level.getServer()));
 		return lines;
+	}
+
+	/** What falls here when it rains, and why. */
+	private static Component precipitationLine(ServerLevel level, Holder<Biome> biome, BlockPos pos) {
+		Biome.Precipitation vanilla = biome.value().getPrecipitationAt(pos, level.getSeaLevel());
+		Component vanillaName = precipitation(vanilla.name().toLowerCase(Locale.ROOT));
+		if (!SeasonalPrecipitation.enabled(level)) {
+			return line("precipitation.off", "When it rains: %s here (vanilla's; seasonal rain and snow is off)", vanillaName);
+		}
+		if (vanilla == Biome.Precipitation.NONE) {
+			return line("precipitation.never", "When it rains: nothing falls here (this biome never gets rain)");
+		}
+		if (SeasonalPrecipitation.drySeason(level, biome)) {
+			return line("precipitation.dry", "When it rains: nothing falls here (dry season)");
+		}
+		double temperature = SeasonalPrecipitation.temperature(level, biome, pos);
+		Biome.Precipitation almanac = temperature < SeasonalPrecipitation.SNOW_BELOW ? Biome.Precipitation.SNOW : Biome.Precipitation.RAIN;
+		return line("precipitation", "When it rains: %s here at %s °C (vanilla's fixed climate would give %s)",
+				precipitation(almanac.name().toLowerCase(Locale.ROOT)), number(temperature), vanillaName);
 	}
 
 	private static Component yearLine(YearVariation variation, long year, double yearFraction) {
@@ -102,7 +121,7 @@ public final class ClimateReport {
 		return line("year.active", "Year %s: %s · in effect now: %s", year, traits, now);
 	}
 
-	private static Component line(String key, String english, Object... args) {
+	static Component line(String key, String english, Object... args) {
 		return Component.translatableWithFallback("commands.almanac.here." + key, english, args);
 	}
 
@@ -115,7 +134,7 @@ public final class ClimateReport {
 		return Component.translatableWithFallback("almanac.trait." + trait.id(), trait.englishName().toLowerCase(Locale.ROOT));
 	}
 
-	private static Component precipitation(String id) {
+	static Component precipitation(String id) {
 		return Component.translatableWithFallback("almanac.precipitation." + id, id);
 	}
 

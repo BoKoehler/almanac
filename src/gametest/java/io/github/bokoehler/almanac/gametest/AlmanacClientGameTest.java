@@ -8,17 +8,20 @@ import io.github.bokoehler.almanac.climate.ClimateBreakdown;
 import io.github.bokoehler.almanac.world.BiomeClimateTable;
 import io.github.bokoehler.almanac.world.BiomeClimates;
 import io.github.bokoehler.almanac.world.ClimateSettings;
+import io.github.bokoehler.almanac.world.SeasonalPrecipitation;
 import io.github.bokoehler.almanac.world.WorldClimate;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.minecraft.client.gui.components.debug.DebugScreenEntryStatus;
 import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.biome.Biome;
 
 /**
  * Client-side test: the server's calendar, biome climate table and climate settings reach the client,
- * on join and when they change; the client computes the same climate as the server; and Almanac's F3
- * lines draw. Run with
+ * on join and when they change; the client computes the same climate as the server; Almanac's F3 lines
+ * draw; and the client draws the rain or snow the server decides. Run with
  * {@code ./gradlew runClientGameTest} (needs a display; on a headless machine use {@code xvfb-run}).
  * Screenshots go to {@code build/run/clientGameTest/screenshots}.
  */
@@ -34,7 +37,8 @@ public class AlmanacClientGameTest implements FabricClientGameTest {
 
 			BiomeClimateTable clientTable = context.computeOnClient(client -> BiomeClimates.clientTable());
 			check(clientTable != null, "the client should have received the biome climate table while joining");
-			boolean sameTable = world.getServer().computeOnServer(server -> BiomeClimates.serverTable().profiles().equals(clientTable.profiles()));
+			boolean sameTable = world.getServer().computeOnServer(server -> BiomeClimates.serverTable().profiles().equals(clientTable.profiles())
+					&& BiomeClimates.serverTable().thinWater().equals(clientTable.thinWater()));
 			check(sameTable, "the client's biome climate table should match the server's");
 
 			world.getServer().runCommand("almanac date set summer 10");
@@ -67,6 +71,26 @@ public class AlmanacClientGameTest implements FabricClientGameTest {
 			});
 			context.waitTicks(2);
 			context.takeScreenshot("almanac-f3");
+
+			// Snow on a winter night, high up: rain or snow follows Almanac's temperature, and the client
+			// draws what the server decides.
+			world.getServer().runCommand("almanac date set winter 14");
+			world.getServer().runCommand("time set 23000");
+			world.getServer().runCommand("gamemode spectator @a");
+			world.getServer().runCommand("tp @a ~ 300 ~ 0 30");
+			world.getServer().runCommand("weather rain 6000");
+			context.waitFor(client -> client.level.getRainLevel(1.0F) > 0.95F && client.player.getY() > 290, 300);
+			BlockPos high = context.computeOnClient(client -> client.player.blockPosition());
+			Biome.Precipitation fallsOnClient = context.computeOnClient(client -> client.level.getPrecipitationAt(high));
+			Biome.Precipitation fallsOnServer = world.getServer().computeOnServer(server -> {
+				ServerLevel level = server.overworld();
+				Biome biome = level.getBiome(high).value();
+				return SeasonalPrecipitation.adjust(level, biome, high, biome.getPrecipitationAt(high, level.getSeaLevel()));
+			});
+			check(fallsOnClient == fallsOnServer, "the client draws " + fallsOnClient + " where the server decides " + fallsOnServer);
+			check(fallsOnClient == Biome.Precipitation.SNOW, "a winter night 300 blocks up should give snow, not " + fallsOnClient);
+			context.waitTicks(20);
+			context.takeScreenshot("almanac-snow");
 			context.runOnClient(client -> client.debugEntries.setOverlayVisible(false));
 		}
 	}

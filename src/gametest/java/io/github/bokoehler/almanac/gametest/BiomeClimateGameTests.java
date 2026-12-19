@@ -76,7 +76,7 @@ public class BiomeClimateGameTests {
 
 	@GameTest
 	public void theTableSurvivesTheNetwork(GameTestHelper helper) {
-		BiomeClimatesPayload payload = new BiomeClimatesPayload(BiomeClimates.serverTable().profiles());
+		BiomeClimatesPayload payload = new BiomeClimatesPayload(BiomeClimates.serverTable().profiles(), BiomeClimates.serverTable().thinWater());
 		ByteBuf buffer = Unpooled.buffer();
 		BiomeClimatesPayload.CODEC.encode(buffer, payload);
 		int bytes = buffer.readableBytes();

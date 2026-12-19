@@ -12,6 +12,7 @@ import io.github.bokoehler.almanac.calendar.Season;
 import io.github.bokoehler.almanac.config.Feature;
 import io.github.bokoehler.almanac.debug.ClimateReport;
 import io.github.bokoehler.almanac.debug.FastForward;
+import io.github.bokoehler.almanac.debug.WeatherReport;
 import io.github.bokoehler.almanac.debug.FastForwardSpeed;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import io.github.bokoehler.almanac.climate.ClimateProfile;
@@ -39,6 +40,8 @@ import java.util.Locale;
  *   <li>{@code /almanac date add <days>}: move the calendar forward (operators).</li>
  *   <li>{@code /almanac biome [biome]}: the climate profile of a biome, or of the biome you're in (anyone).</li>
  *   <li>{@code /almanac here}: every part of the climate where you stand (anyone).</li>
+ *   <li>{@code /almanac weather}: the weather plan for today and the next three days, what the log
+ *       recorded, and whether Almanac is in charge (gamemasters).</li>
  *   <li>{@code /almanac fastforward <days> [seconds_per_day]} and {@code /almanac fastforward stop}: a
  *       time-lapse of the overworld clock (operators).</li>
  * </ul>
@@ -78,6 +81,9 @@ public final class AlmanacCommands {
 								.executes(context -> queryBiome(context, ResourceArgument.getResource(context, "biome", Registries.BIOME)))))
 				.then(Commands.literal("here")
 						.executes(AlmanacCommands::here))
+				.then(Commands.literal("weather")
+						.requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+						.executes(AlmanacCommands::weather))
 				.then(Commands.literal("fastforward")
 						.requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
 						.then(Commands.literal("stop")
@@ -95,6 +101,14 @@ public final class AlmanacCommands {
 		CommandSourceStack source = context.getSource();
 		BlockPos pos = BlockPos.containing(source.getPosition());
 		for (Component line : ClimateReport.lines(source.getLevel(), pos)) {
+			source.sendSuccess(() -> line, false);
+		}
+		return 1;
+	}
+
+	private static int weather(CommandContext<CommandSourceStack> context) {
+		CommandSourceStack source = context.getSource();
+		for (Component line : WeatherReport.lines(source.getServer())) {
 			source.sendSuccess(() -> line, false);
 		}
 		return 1;
