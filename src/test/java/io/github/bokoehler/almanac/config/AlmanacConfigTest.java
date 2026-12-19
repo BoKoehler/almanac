@@ -91,6 +91,21 @@ class AlmanacConfigTest {
 	}
 
 	@Test
+	void seasonsAdvanceInEveryPresetAndSeasonLengthIsClamped() throws IOException {
+		for (Preset preset : Preset.values()) {
+			AlmanacConfig config = new AlmanacConfig();
+			config.setPreset(preset);
+			assertTrue(config.isEnabled(Feature.ADVANCE_SEASONS), preset::name);
+		}
+
+		Path path = dir.resolve("almanac.json");
+		Files.writeString(path, "{ \"calendar\": { \"daysPerSeason\": 1 } }");
+		ConfigIO.Result result = ConfigIO.loadOrCreate(path);
+		assertEquals(3, result.config().calendar().daysPerSeason());
+		assertEquals(1, result.messages().size(), () -> result.messages().toString());
+	}
+
+	@Test
 	void featuresMissingFromAnOlderFileAreAddedToIt() throws IOException {
 		Path path = dir.resolve("almanac.json");
 		Files.writeString(path, "{ \"preset\": \"SCENERY\" }");

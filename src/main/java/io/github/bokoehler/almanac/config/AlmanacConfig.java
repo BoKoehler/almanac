@@ -1,5 +1,7 @@
 package io.github.bokoehler.almanac.config;
 
+import io.github.bokoehler.almanac.calendar.CalendarDate;
+
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -19,6 +21,7 @@ public final class AlmanacConfig {
 	private Preset preset = Preset.COZY;
 	// Starts empty so validate() can tell when a file is missing features and needs rewriting.
 	private Map<String, Toggle> features = new LinkedHashMap<>();
+	private Calendar calendar = new Calendar();
 	private Debug debug = new Debug();
 
 	/** Resolved on/off state per feature, indexed by ordinal. Not saved. */
@@ -38,6 +41,10 @@ public final class AlmanacConfig {
 
 	public Preset preset() {
 		return preset;
+	}
+
+	public Calendar calendar() {
+		return calendar;
 	}
 
 	public Debug debug() {
@@ -105,6 +112,12 @@ public final class AlmanacConfig {
 		}
 		features = ordered;
 
+		if (calendar == null) {
+			calendar = new Calendar();
+			changed = true;
+		}
+		changed |= calendar.clamp(messages);
+
 		if (debug == null) {
 			debug = new Debug();
 			changed = true;
@@ -136,6 +149,26 @@ public final class AlmanacConfig {
 
 	/** Result of {@link #validate()}. */
 	public record Validation(List<String> messages, boolean changed) {
+	}
+
+	/** Calendar settings. */
+	public static final class Calendar {
+		/** Days in each season; a year is four seasons. Changing it in an existing world keeps the season. */
+		private int daysPerSeason = CalendarDate.DEFAULT_DAYS_PER_SEASON;
+
+		public int daysPerSeason() {
+			return daysPerSeason;
+		}
+
+		private boolean clamp(List<String> messages) {
+			int days = Math.clamp(daysPerSeason, CalendarDate.MIN_DAYS_PER_SEASON, CalendarDate.MAX_DAYS_PER_SEASON);
+			if (days == daysPerSeason) {
+				return false;
+			}
+			messages.add("calendar.daysPerSeason must be " + CalendarDate.MIN_DAYS_PER_SEASON + "–" + CalendarDate.MAX_DAYS_PER_SEASON + "; using " + days + ".");
+			daysPerSeason = days;
+			return true;
+		}
 	}
 
 	/** Settings for debugging tools. */

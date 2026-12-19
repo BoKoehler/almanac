@@ -612,12 +612,12 @@ almanac/
 2. **Project skeleton.** Builds and loads on the client and a dedicated server, mod ID `almanac`, split client and common sources. *(Done: verified on a dedicated server and on the client.)*
 3. **Config skeleton.** JSON config file with a preset and per-feature overrides. Every later feature adds its toggle here. *(Done.)*
 4. **Tick-time logger.** Optional debug logging of average and worst server tick times, so every feature can be checked for spikes from the start. *(Done.)*
-5. **Test setup.** JUnit for the pure climate code *(done)*; GameTest setup for server logic *(to do, with the calendar task; Loom’s test runs need the Minecraft EULA accepted in `build.gradle`)*.
+5. **Test setup.** JUnit for the pure climate code *(done)*; GameTest setup for server logic *(to do: Loom’s test runs need the Minecraft EULA accepted in `build.gradle`, which waits on the owner’s OK; until then server logic is tested by scripted dedicated-server runs)*.
 6. **API notes.** Run `./gradlew genSources` and write `docs/API_NOTES.md`: verified 26.3 classes and methods for environment attributes, world clocks, timelines, data attachments, colour providers, render and HUD events, commands, biome temperature, weather and GameTest. Check it before reading the source, and add to it whenever something new is verified. *(Done: first pass covers what Phase 1 needs.)*
 
 ### Phase 1 tasks, in order
 
-1. **Calendar.** Almanac’s own day counter (one day per overworld day rollover; sleeping counts as one day; `/time set` doesn’t change the season) → year, season, sub-season and day. Save it with the world, sync to clients, add `/almanac date`.
+1. **Calendar.** Almanac’s own day counter (one day per overworld day rollover; sleeping counts as one day; `/time set` doesn’t change the season) → year, season, sub-season and day. Save it with the world, sync to clients, add `/almanac date`. *(Done: tested on a dedicated server. The date persists across restarts, the year rolls over, backward `/time set` is ignored, and a multi-day skip counts as one day. Client display waits for the debug tools.)*
 2. **Climate core.** Pure-Java seasonal curve with lag, climate zones, latitude, altitude, day/night swing and year personalities, with unit tests.
 3. **Biome profiles.** Auto-classify every biome (vanilla or modded) from temperature, downfall and tags into a climate zone; JSON overrides.
 4. **Debug tools.** `/almanac here` prints the full climate breakdown; extra lines on the F3 screen; a command to fast-forward days.

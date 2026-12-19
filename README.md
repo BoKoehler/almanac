@@ -4,7 +4,7 @@ A seasons mod for Minecraft 26.3 (Fabric). One climate engine works out temperat
 
 ## Status
 
-Phase 0 (setup). The mod loads on the client and on a dedicated server, writes `config/almanac.json`, and has an optional tick-time logger. There are no seasonal features yet.
+Phase 1, task 1 of 10. The mod keeps a seasonal calendar (`/almanac date`), but nothing in the world changes with the season yet. Next up: the climate engine.
 
 ## Play-testing on your PC
 
@@ -47,7 +47,16 @@ On Windows, use `gradlew.bat runClient` instead of `./gradlew runClient`. The fi
 
 - `preset`: `SCENERY`, `COZY` (default), `SURVIVAL` or `HARDCORE`. Decides which features are on by default.
 - `features`: one entry per feature, set to `preset` (follow the preset), `on` or `off`.
+- `calendar.daysPerSeason`: how many days each season lasts (default 28, 3 to 120). Changing it keeps the current season and how far through it you are.
 - `debug`: settings for debugging tools. Turn on `debug.tick_logger` to log server tick times every `tickLogIntervalSeconds`.
+
+## Commands
+
+- `/almanac date`: shows the season, sub-season (early, mid, late), day and year.
+- `/almanac date set <spring|summer|autumn|winter> [day]` (operators): jumps to that season of the current year.
+- `/almanac date add <days>` (operators): moves the calendar forward.
+
+One calendar day passes each time the overworld rolls over to a new day. Sleeping, or skipping time forward with `/time`, counts as one day. Setting the time backward never changes the date.
 
 ## Working on it with Claude Code
 

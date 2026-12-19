@@ -10,6 +10,12 @@ import java.util.Set;
  * any work.
  */
 public enum Feature {
+	/**
+	 * Moves the calendar forward one day per in-game day. When off, the date stays where it is (an
+	 * endless season, for builders and screenshots).
+	 */
+	ADVANCE_SEASONS("calendar.advance_seasons", EnumSet.allOf(Preset.class)),
+
 	/** Logs average and worst server tick times at a fixed interval. A debugging aid, off in every preset. */
 	TICK_LOGGER("debug.tick_logger", EnumSet.noneOf(Preset.class));
 

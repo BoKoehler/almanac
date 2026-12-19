@@ -1,0 +1,99 @@
+package io.github.bokoehler.almanac.content;
+
+import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
+import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+import com.mojang.brigadier.context.CommandContext;
+import io.github.bokoehler.almanac.Almanac;
+import io.github.bokoehler.almanac.calendar.AlmanacCalendar;
+import io.github.bokoehler.almanac.calendar.CalendarDate;
+import io.github.bokoehler.almanac.calendar.Season;
+import io.github.bokoehler.almanac.config.Feature;
+import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
+import net.minecraft.network.chat.Component;
+
+/**
+ * The {@code /almanac} command tree.
+ *
+ * <ul>
+ *   <li>{@code /almanac date}: today's date (anyone).</li>
+ *   <li>{@code /almanac date set <season> [day]}: jump to a day of a season in the current year (operators).</li>
+ *   <li>{@code /almanac date add <days>}: move the calendar forward (operators).</li>
+ * </ul>
+ */
+public final class AlmanacCommands {
+	private static final int MAX_DAYS_TO_ADD = 100_000;
+
+	private AlmanacCommands() {
+	}
+
+	public static void register() {
+		CommandRegistrationCallback.EVENT.register((dispatcher, buildContext, selection) -> register(dispatcher));
+	}
+
+	private static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
+		LiteralArgumentBuilder<CommandSourceStack> set = Commands.literal("set")
+				.requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS));
+		for (Season season : Season.values()) {
+			set.then(Commands.literal(season.id())
+					.executes(context -> setDate(context, season, 1))
+					.then(Commands.argument("day", IntegerArgumentType.integer(1, CalendarDate.MAX_DAYS_PER_SEASON))
+							.executes(context -> setDate(context, season, IntegerArgumentType.getInteger(context, "day")))));
+		}
+
+		dispatcher.register(Commands.literal(Almanac.MOD_ID)
+				.then(Commands.literal("date")
+						.executes(AlmanacCommands::queryDate)
+						.then(set)
+						.then(Commands.literal("add")
+								.requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+								.then(Commands.argument("days", IntegerArgumentType.integer(1, MAX_DAYS_TO_ADD))
+										.executes(context -> addDays(context, IntegerArgumentType.getInteger(context, "days")))))));
+	}
+
+	private static int queryDate(CommandContext<CommandSourceStack> context) {
+		CommandSourceStack source = context.getSource();
+		CalendarDate today = AlmanacCalendar.today(source.getServer());
+		source.sendSuccess(() -> dateLine(today), false);
+		if (!Almanac.config().isEnabled(Feature.ADVANCE_SEASONS)) {
+			source.sendSuccess(() -> Component.translatableWithFallback("commands.almanac.date.paused",
+					"Seasons are paused: calendar.advance_seasons is off in config/almanac.json."), false);
+		}
+		return (int) today.day();
+	}
+
+	private static int setDate(CommandContext<CommandSourceStack> context, Season season, int dayOfSeason) {
+		CommandSourceStack source = context.getSource();
+		CalendarDate today = AlmanacCalendar.today(source.getServer());
+		if (dayOfSeason > today.daysPerSeason()) {
+			source.sendFailure(Component.translatableWithFallback("commands.almanac.date.day_too_large",
+					"A season has %s days in this world.", today.daysPerSeason()));
+			return 0;
+		}
+		CalendarDate date = CalendarDate.of(today.year(), season, dayOfSeason, today.daysPerSeason());
+		AlmanacCalendar.setDate(source.getServer(), date);
+		source.sendSuccess(() -> Component.translatableWithFallback("commands.almanac.date.set",
+				"The date is now %s", dateLine(date)), true);
+		return 1;
+	}
+
+	private static int addDays(CommandContext<CommandSourceStack> context, int days) {
+		CommandSourceStack source = context.getSource();
+		CalendarDate date = AlmanacCalendar.today(source.getServer()).plusDays(days);
+		AlmanacCalendar.setDate(source.getServer(), date);
+		source.sendSuccess(() -> Component.translatableWithFallback("commands.almanac.date.add",
+				"Moved the calendar forward %s days. The date is now %s", days, dateLine(date)), true);
+		return days;
+	}
+
+	/** "Early Spring, day 3 of 28, year 1", translated where the client has Almanac's language files. */
+	public static Component dateLine(CalendarDate date) {
+		Component season = Component.translatableWithFallback("almanac.season." + date.season().id(), date.season().englishName());
+		Component part = Component.translatableWithFallback("almanac.subseason." + date.subSeason().id(),
+				date.subSeason().englishName() + " %s", season);
+		return Component.translatableWithFallback("almanac.date", "%s, day %s of %s, year %s",
+				part, date.dayOfSeason(), date.daysPerSeason(), date.year());
+	}
+}

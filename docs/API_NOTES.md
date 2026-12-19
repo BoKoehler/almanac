@@ -17,7 +17,8 @@ Mojang names throughout. `ResourceLocation` is now `net.minecraft.resources.Iden
   - `/time set <ticks>` → `setTotalTicks` (absolute; can move backward).
   - `/time set day|noon|night|midnight` → `moveToTimeMarker`, which always moves **forward** to the next occurrence (`ClockTimeMarker#resolveTimeToMoveTo`).
   - `/time add`, `/time pause|resume`, `/time rate <float>`, `/time query time`.
-- **Almanac consequence:** detect day rollovers from `getOverworldClockTime() / 24000`. Forward crossings (natural, sleep, `/time set day`) count as one day; backward jumps (`/time set 0`) count as none.
+- **Almanac consequence:** detect day rollovers from `getOverworldClockTime() / 24000`. Forward crossings (natural, sleep, `/time add`) count as one day, however many days they skip; backward jumps (`/time set 0`) count as none. Verified on a dedicated server (Dec 2026): `/time set day` before tick 1000 of a day stays in the same day, so it only advances the calendar when it crosses a day boundary (for example `/time set night` then `/time set day`).
+- **Global attachments:** `server.globalAttachments()` holds the calendar; it persists with the world and survived a server restart in testing.
 
 ## Timelines
 

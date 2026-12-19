@@ -10,3 +10,7 @@
 - Unit tests with JUnit.
 - `docs/API_NOTES.md`: verified 26.3 APIs for clocks, timelines, environment attributes, biome temperature, weather, attachments, events, commands, colours, F3 and GameTest.
 - GitHub Actions build: every push builds and tests the mod and offers the jar as a download.
+
+### Phase 1: seasons you can see
+- Calendar: Almanac keeps its own day counter. One day passes per overworld day rollover; sleeping or skipping time forward counts as one day, and setting the time backward never changes the date. Year, season, early/mid/late sub-season and day are saved with the world and synced to clients. Season length is configurable (`calendar.daysPerSeason` in the config file, default 28, 3 to 120); changing it keeps the current season and how far through it you are.
+- `/almanac date` shows the date; operators can use `/almanac date set <season> [day]` and `/almanac date add <days>`. Seasons stop advancing when `calendar.advance_seasons` is off.

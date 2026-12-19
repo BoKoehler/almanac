@@ -1,7 +1,9 @@
 package io.github.bokoehler.almanac;
 
+import io.github.bokoehler.almanac.calendar.AlmanacCalendar;
 import io.github.bokoehler.almanac.config.AlmanacConfig;
 import io.github.bokoehler.almanac.config.ConfigIO;
+import io.github.bokoehler.almanac.content.AlmanacCommands;
 import io.github.bokoehler.almanac.debug.TickTimeLogger;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.loader.api.FabricLoader;
@@ -21,6 +23,8 @@ public final class Almanac implements ModInitializer {
 	@Override
 	public void onInitialize() {
 		reloadConfig();
+		AlmanacCalendar.register();
+		AlmanacCommands.register();
 		TickTimeLogger.register();
 
 		String version = FabricLoader.getInstance().getModContainer(MOD_ID)

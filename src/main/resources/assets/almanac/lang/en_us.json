@@ -1,0 +1,14 @@
+{
+	"almanac.season.spring": "Spring",
+	"almanac.season.summer": "Summer",
+	"almanac.season.autumn": "Autumn",
+	"almanac.season.winter": "Winter",
+	"almanac.subseason.early": "Early %s",
+	"almanac.subseason.mid": "Mid %s",
+	"almanac.subseason.late": "Late %s",
+	"almanac.date": "%s, day %s of %s, year %s",
+	"commands.almanac.date.paused": "Seasons are paused: calendar.advance_seasons is off in config/almanac.json.",
+	"commands.almanac.date.day_too_large": "A season has %s days in this world.",
+	"commands.almanac.date.set": "The date is now %s",
+	"commands.almanac.date.add": "Moved the calendar forward %s days. The date is now %s"
+}
